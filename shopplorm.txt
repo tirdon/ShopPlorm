@@ -1,0 +1,41 @@
+create a shopping web app
+
+
+support @midia style for mobile
+
+# tabbar
+home, promotion, user
+
+# home
+search bar, hot sell, big card, small card, stack, grid
+
+#promotion
+timer, sorted cards vstack
+
+# user page
+user name, shopping list, track, Seller Center
+
+# card
+5 images. 1 usdz in <model> tag for apple platform. and <model-viewer> for chrome
+
+# seller
+upload product
+max 5 images, 1 usdz. max 2 products a accout.
+track
+seller 
+
+images when push to firebase max size fit to 1024*1024, model 24 MB
+
+
+HUD login store in local storage.
+only username and 8 number password store in firebase and product data
+
+
+
+/ = index.html
+/seller 
+/track 
+/some hash code/admin for edit firebase data select, remove, edit 
+
+create database.json and rules, i will add to firebase later.
+
