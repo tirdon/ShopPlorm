@@ -1,0 +1,299 @@
+// ShopPlorm: boot, the shift lifecycle (title demo → shift → review) and the frame loop.
+import { G, R, CFG, CAREER, loadCareer, saveCareer, newShift, hasPerk, level } from './core/state.js';
+import { on, emit, toast } from './core/bus.js';
+import { initAudio, setMuted, isMuted } from './core/audio.js';
+import { $ } from './core/util.js';
+import { PRODUCTS } from './data/catalog.js';
+import { PLAYER_START, LANES, USE } from './data/layout.js';
+import { initScene, setTimeOfDay, updateCamera, render, resize, camera, cam } from './world/scene.js';
+import { buildStore, updateStore } from './world/store.js';
+import { PL, initPlayer, placePlayer, updatePlayer, playerPos, stopWalking } from './world/player.js';
+import { initCustomers, clearCustomers, updateCustomers } from './world/customers.js';
+import { initStaff, updateStaff, resetStaff } from './world/staff.js';
+import { initPins, updatePins, clearPins } from './world/pins.js';
+import { initInventory, onMinuteInventory, pickCase, restock, returnToBack } from './systems/inventory.js';
+import { initProcurement, onMinuteProcurement } from './systems/procurement.js';
+import { initCMMS, onMinuteCMMS } from './systems/cmms.js';
+import { initITSM, onMinuteITSM } from './systems/itsm.js';
+import { initPOS, tickPOS } from './systems/pos.js';
+import { initHR, onMinuteHR, clockOut, endBreak } from './systems/hr.js';
+import { initCRM } from './systems/crm.js';
+import { initMail, sendMail, welcomeMail, objectivesMail } from './systems/mail.js';
+import { initGuide, tickGuide } from './systems/guide.js';
+import { planDay, onMinuteDirector } from './systems/director.js';
+import { pickObjectives, computeReview, applyReview } from './systems/review.js';
+import { initModals, closeModal, tickModal, tickAction, cancelAction } from './ui/dom.js';
+import { initHUD, updateHUD, clearToasts } from './ui/hud.js';
+import { initOS, closeOS, tickOS } from './ui/os.js';
+import { initInteract, updateInteract, refreshPins, currentPins, clearSpills, resolve, goto } from './ui/interact.js';
+import { initInput, updateInput } from './ui/input.js';
+import { openMenu, openHelp, openQuiz, openRCA, resetStations, closeMenu } from './ui/modals.js';
+import { initTitle, showTitle, hideTitle } from './ui/title.js';
+import { initReview, showReview, hideReview } from './ui/review.js';
+
+let last = 0;
+const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
+let pinT = 0;
+let booted = false;
+
+// ------------------------------------------------------------------ shift lifecycle
+function initSystems(day, mode) {
+  initInventory(day, mode);
+  initProcurement(day, mode);
+  initCMMS(day, mode);
+  initITSM();
+  initPOS(mode);
+  initHR();
+  initCRM();
+  initMail();
+  initGuide(day, mode);
+  G.spills = [];
+}
+
+function resetWorld() {
+  closeModal(true);
+  closeMenu();
+  closeOS();
+  clearToasts();
+  cancelAction();
+  stopWalking();
+  clearCustomers();
+  clearSpills();
+  clearPins();
+  resetStations();
+}
+
+function startDemo() {
+  newShift(1, 'demo');
+  initSystems(1, 'demo');
+  planDay(1, 'demo', 4242);
+  placePlayer(LANES[1].sx, LANES[1].payZ);
+  PL.heading = -Math.PI / 2;
+  resetStaff();
+  Object.assign(cam, { yaw: 0.65, pitch: 0.82, dist: innerWidth < 700 ? 36 : 31 });
+  cam.want.set(-2, 0, 1.5);
+  cam.target.copy(cam.want);
+  setTimeOfDay(G.t, 1);
+}
+
+function enterTitle() {
+  resetWorld();
+  hideReview();
+  startDemo();
+  document.body.classList.remove('review-mode');
+  document.body.classList.add('title-mode');
+  showTitle();
+}
+
+function morningMail(day, mode) {
+  sendMail({
+    from: 'Dana Reyes <dana.reyes@plormmart.com>', silent: true, tag: 'morning',
+    subject: mode === 'quick' ? 'Quick shift: it is a busy one' : `Good morning! Day ${day}`,
+    body: [
+      mode === 'quick'
+        ? 'No onboarding today. Clock in by 09:00, open Lane 1, and keep everything running until 17:00.'
+        : `Day ${day} at PlormMart. Clock in by 09:00, open Lane 1, and keep the whole store running.`,
+      'Lunch rush 11:30 to 13:30, after-work rush from 15:30. Take your 30-minute break between 11:00 and 15:00.',
+      'PlormOS → Performance shows the live scorecard your review will use.',
+    ],
+  });
+}
+
+function startShift(mode) {
+  initAudio();
+  resetWorld();
+  hideTitle();
+  hideReview();
+  document.body.classList.remove('title-mode', 'review-mode');
+  const day = mode === 'career' ? CAREER.day : 3;
+  newShift(day, mode);
+  initSystems(day, mode);
+  planDay(day, mode);
+  const objs = pickObjectives(day);
+  if (mode === 'career' && day === 1) welcomeMail(); else morningMail(day, mode);
+  objectivesMail(objs);
+  placePlayer(PLAYER_START[0], PLAYER_START[1]);
+  PL.heading = -Math.PI / 2;
+  resetStaff();
+  Object.assign(cam, { yaw: 0, pitch: 0.95, dist: innerWidth < 700 ? 25 : 21 });
+  cam.want.set(PL.x, 0, PL.z);
+  cam.target.copy(cam.want);
+  setTimeOfDay(G.t, 1);
+}
+
+function endShift() {
+  if (G.phase !== 'shift' || G.mode === 'demo') return;
+  if (G.hr.onBreak) endBreak();
+  if (G.hr.clockIn == null) G.kpi.late = CFG.CLOSE - CFG.OPEN;
+  else if (G.hr.clockOut == null) clockOut();
+  G.phase = 'review';
+  closeModal(true);
+  closeMenu();
+  closeOS();
+  clearToasts();
+  cancelAction();
+  stopWalking();
+  const lvTitle = level().title;
+  const r = computeReview();
+  const res = applyReview(r);
+  document.body.classList.add('review-mode');
+  showReview(r, res, lvTitle);
+}
+
+function leoRestock() {
+  const p = PRODUCTS.filter(x => G.inv[x.id].backActual > 0 && G.inv[x.id].shelf < x.cap)
+    .sort((a, b) => G.inv[a.id].shelf / a.cap - G.inv[b.id].shelf / b.cap)[0];
+  if (!p) return;
+  const qty = pickCase(p.id);
+  if (!qty) return;
+  const moved = restock(p.id, qty);
+  if (qty > moved) returnToBack(p.id, qty - moved);
+  toast(`Leo restocked ${p.name} for you.`, 'info');
+}
+
+function onMinute(m) {
+  onMinuteDirector(m);
+  onMinuteInventory();
+  onMinuteProcurement(m);
+  onMinuteCMMS(m);
+  onMinuteITSM(m);
+  setTimeOfDay(m, G.env.light);
+  if (G.mode === 'demo') {
+    if (m >= 16 * 60) { clearCustomers(); startDemo(); }
+    return;
+  }
+  onMinuteHR();
+  if (m % 60 === 0 && hasPerk('leo')) leoRestock();
+  if (m === CFG.OPEN) toast('09:00: doors open. PlormMart is trading.', 'info');
+  if (m === CFG.CLOSE) toast('17:00: doors locked. Finish the last shoppers, then clock out.', 'info', { pin: 'timeclock' });
+  if (m >= CFG.AUTO_END) { toast('Dana clocked you out and sent you home.', 'info'); endShift(); }
+}
+
+// ------------------------------------------------------------------ frame loop
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (!G.phase) return;
+  const demo = G.mode === 'demo';
+  const live = G.phase === 'shift';
+  const focus = live && !demo && (R.modalOpen || R.osOpen);
+  let k = 0;
+  if (live) k = demo ? 1 : G.paused ? 0 : G.hr.onBreak ? 6 * G.speed : G.speed * (focus ? 0.25 : 1);
+  const worldDt = dt * k;
+  const dtMin = worldDt * CFG.MIN_PER_SEC;
+  if (live && dtMin > 0) {
+    const before = Math.floor(G.t);
+    G.t += dtMin;
+    for (let m = before + 1; m <= Math.floor(G.t); m++) {
+      onMinute(m);
+      if (G.phase !== 'shift' || Math.floor(G.t) < m) break;
+    }
+  }
+  if (G.phase === 'shift') {
+    updateInput(dt);
+    if (demo || !G.paused) updatePlayer(dt);
+    tickPOS(dtMin);
+    updateCustomers(worldDt, dtMin);
+    if (!demo) {
+      if (!G.paused) tickAction(dt);
+      tickModal(dt);
+      tickOS();
+      updateInteract();
+      updateHUD();
+    }
+  }
+  updateStaff(dt, worldDt);
+  pinT += dt;
+  if (pinT > 0.2) {
+    pinT = 0;
+    if (G.phase === 'shift' && !demo) tickGuide();
+    refreshPins();
+  }
+  updatePins(currentPins());
+  document.body.classList.toggle('slowmo', focus && !G.paused && !G.hr?.onBreak);
+  document.body.classList.toggle('paused', live && !demo && !!G.paused);
+  if (demo) { if (!calm.matches) cam.yaw += dt * 0.035; updateCamera(dt, null); } else updateCamera(dt, PL);
+  updateStore(dt, worldDt, camera.position, demo ? null : playerPos());
+  render();
+}
+
+// ------------------------------------------------------------------ boot
+function wire() {
+  on('speed', n => {
+    if (G.phase !== 'shift' || G.mode === 'demo') return;
+    if (n === 0) G.paused = true;
+    else { G.paused = false; G.speed = n; }
+  });
+  on('mute', () => { setMuted(!isMuted()); CAREER.settings.muted = isMuted(); saveCareer(); });
+  on('menu', () => { if (G.phase === 'shift' && G.mode !== 'demo') openMenu({ onQuit: enterTitle }); });
+  on('ui:quiz', id => openQuiz(id));
+  on('ui:rca', id => openRCA(id));
+  on('shift:end', endShift);
+  on('break:start', () => {
+    stopWalking();
+    cancelAction();
+    placePlayer(USE.breakTable[0], USE.breakTable[1]);
+    PL.heading = Math.PI;
+  });
+  $('#break').addEventListener('click', e => { if (e.target.closest('[data-brk]')) endBreak(); });
+  window.addEventListener('resize', resize);
+}
+
+function fatal(msg) {
+  const l = $('#loading');
+  if (l) { l.classList.add('fatal'); l.querySelector('p').textContent = msg; }
+}
+
+function start(hot) {
+  if (booted) return;
+  booted = true;
+  loadCareer(hot && typeof hot === 'object' ? hot : null);
+  setMuted(!!CAREER.settings.muted);
+  const canvas = $('#scene');
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  const q = CAREER.settings.quality && CAREER.settings.quality !== 'auto' ? CAREER.settings.quality
+    : coarse || Math.min(innerWidth, innerHeight) < 560 ? 'medium' : 'high';
+  try { initScene(canvas, q); } catch (err) {
+    console.error(err);
+    fatal('ShopPlorm needs WebGL, and this browser could not start it. Try another browser or turn on hardware acceleration.');
+    return;
+  }
+  buildStore();
+  initPlayer();
+  initCustomers();
+  initStaff();
+  initPins($('#pins'));
+  initModals($('#modal-root'));
+  initHUD();
+  initOS();
+  initInteract();
+  initInput(canvas);
+  initTitle({ onStart: startShift, onHelp: () => openHelp() });
+  initReview({ next: () => startShift('career'), again: () => startShift('quick'), title: enterTitle });
+  wire();
+  window.claude?.hot?.snapshot?.(() => ({ career: JSON.parse(JSON.stringify(CAREER)) }));
+  if (new URLSearchParams(location.search).has('debug')) {
+    // Test hook: inspect state, start or end shifts, and use any station without walking to it.
+    const useAt = key => {
+      const r = resolve(key);
+      if (!r) return false;
+      stopWalking();
+      placePlayer(r.use[0], r.use[1]);
+      goto(key);
+      return true;
+    };
+    window.ShopPlorm = { G, R, CAREER, PL, startShift, endShift, enterTitle, emit, useAt };
+  }
+  enterTitle();
+  requestAnimationFrame(t => {
+    last = t;
+    frame(t);
+    const l = $('#loading');
+    l.classList.add('done');
+    setTimeout(() => l.remove(), 600);
+  });
+}
+
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? null);
