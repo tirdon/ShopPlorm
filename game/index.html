@@ -38,6 +38,17 @@ html, body { margin: 0; height: 100%; background: #17171c; }
 <div id="modal-root"></div>
 <div id="loading" role="status"><div class="ld-tag">ShopPlorm</div><p>Opening the store…</p></div>
 <noscript><p style="color:#fff;font:16px system-ui;padding:24px">ShopPlorm needs JavaScript to run.</p></noscript>
+<script>
+// If a game script cannot load (offline, a blocked CDN, or opened from file://), say so instead of waiting forever.
+addEventListener('error', e => {
+  const l = document.getElementById('loading');
+  if (!(e.target instanceof HTMLScriptElement) || !l) return;
+  l.classList.add('fatal');
+  l.querySelector('p').textContent = location.protocol === 'file:'
+    ? 'Browsers will not run this game from a file. Serve the folder over http (see README.md) and open it there.'
+    : 'The game could not load its scripts. Check your connection, then reload the page.';
+}, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

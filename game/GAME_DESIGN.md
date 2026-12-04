@@ -236,7 +236,7 @@ The career (day, XP, history, certificates, known errors, total pay, settings) i
 
 ## 10. Technical design
 
-- **Runtime:** static HTML, CSS and ES modules, no build step. three.js r186 is vendored in `vendor/`.
+- **Runtime:** static HTML, CSS and ES modules, no build step. three.js r186 is vendored in `vendor/`; a copy hosted without `vendor/` publishes `js/three.cdn.js` as `js/three.js`, which loads the same release from jsDelivr.
 - **State:** a single shift state `G` (time, inventory, lanes, tickets, work orders, KPIs…), runtime-only references `R` (customers, modal and handheld flags), and the persistent `CAREER` saved to `localStorage` under `shopplorm-shift-v1`.
 - **Simulation:** `main.js` advances game time each frame and runs every system's per-minute tick in order (director, inventory, procurement, CMMS, ITSM, HR); continuous things (walking, queues, patience, timed actions) update per frame with world time.
 - **Event bus** (`core/bus.js`): `toast`, `sfx`, `changed`, `goto`, `locate`, `spawn:*`, `shift:end` and others decouple systems from the UI.
@@ -247,6 +247,7 @@ game/
   index.html            shell, loading screen, fonts
   css/game.css          all UI styles
   js/main.js            boot, shift lifecycle, frame loop
+  js/three.js           single import point for three.js (three.cdn.js: the same from jsDelivr)
   js/core/              state, event bus, audio, seeded RNG, helpers
   js/data/              catalog (products, assets, CIs, staff, policy, levels, courses), store layout
   js/systems/           pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review

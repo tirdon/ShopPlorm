@@ -41,6 +41,8 @@ Progress (day, XP, level, certificates) is saved in your browser's local storage
 index.html        page shell and loading screen
 css/game.css      interface styles
 js/main.js        boot, shift lifecycle and frame loop
+js/three.js       the single import point for three.js (the copy in vendor/)
+js/three.cdn.js   the same release from jsDelivr: publish it as js/three.js for a copy hosted without vendor/
 js/core/          game state, event bus, procedural audio, seeded RNG, helpers
 js/data/          catalog (products, assets, IT items, staff, policy, levels) and store layout
 js/systems/       pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
