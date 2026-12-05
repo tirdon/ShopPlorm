@@ -1,9 +1,8 @@
 // Shopper agents: walk in, shop the list, queue, pay, leave. Visuals + movement live here; rules in systems/.
-import * as THREE from 'three/webgpu';
 import { G, R, CFG } from '../core/state.js';
 import { P } from '../data/catalog.js';
 import { SLOT, ENTRANCE, EXIT_VIA, DESK, LANES, queueSpot } from '../data/layout.js';
-import { makePerson, animatePerson, box, bubbleTexture } from './models.js';
+import { makePerson, animatePerson, setProp, disposePerson, makeBadge, showBadge } from './people.js';
 import { findPath } from './nav.js';
 import { scene } from './scene.js';
 import { randf, chance } from '../core/rng.js';
@@ -20,25 +19,19 @@ export function initCustomers() {
 }
 
 export function clearCustomers() {
-  for (const c of R.customers) scene.remove(c.mesh);
+  for (const c of R.customers) { scene.remove(c.mesh); disposePerson(c.mesh); }
   R.customers.length = 0;
 }
 
 function spawn(c) {
   const [sx, sz] = ENTRANCE.spawn;
   c.x = sx + randf(-1.2, 1.2); c.z = sz + randf(-0.5, 2);
-  c.mesh = makePerson({ ...c.look });
+  c.mesh = makePerson(c.look);
   c.mesh.position.set(c.x, 0, c.z);
   c.heading = Math.PI;
-  const basket = box(0.36, 0.2, 0.26, '#ff4b2b');
-  basket.position.set(0.32, 0.72, 0.12);
-  basket.visible = false;
-  c.mesh.userData.rig.body.add(basket);
-  c.basketMesh = basket;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture('…', '#2f6fed'), depthTest: false, transparent: true }));
-  sp.scale.set(0.55, 0.55, 1); sp.position.y = 2.2; sp.visible = false; sp.renderOrder = 10;
-  c.mesh.add(sp);
-  c.bubble = sp; c.bubbleT = 0;
+  c.badge = makeBadge(1.98);
+  c.mesh.add(c.badge);
+  c.badgeT = 0;
   c.listIdx = 0; c.timer = 0; c.path = null; c.switchT = 0;
   c.state = 'enter';
   scene.add(c.mesh);
@@ -47,11 +40,10 @@ function spawn(c) {
   changed();
 }
 
-function showBubble(c, glyph, color, secs = 2) {
-  c.bubble.material.map = bubbleTexture(glyph, color);
-  c.bubble.material.needsUpdate = true;
-  c.bubble.visible = true;
-  c.bubbleT = secs;
+/** Flash a badge over a shopper for a moment: alert (slipped), missing (item not on the shelf), happy or upset (leaving). */
+function flashBadge(c, kind, secs = 2) {
+  showBadge(c.badge, kind);
+  c.badgeT = secs;
 }
 
 function goTo(c, x, z) {
@@ -97,6 +89,7 @@ export function updateCustomers(dt, dtMin) {
     tick(c, dt, dtMin);
     if (c.gone) {
       scene.remove(c.mesh);
+      disposePerson(c.mesh);
       R.customers.splice(k, 1);
       continue;
     }
@@ -105,9 +98,9 @@ export function updateCustomers(dt, dtMin) {
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     c.mesh.rotation.y += d * Math.min(1, dt * 10);
+    dress(c);
     animatePerson(c.mesh, c.moving, dt, 0.75);
-    c.basketMesh.visible = c.basket.length > 0 && c.state !== 'exit';
-    if (c.bubbleT > 0) { c.bubbleT -= dt; if (c.bubbleT <= 0 && !c.waitBubble) c.bubble.visible = false; }
+    if (c.badgeT > 0) { c.badgeT -= dt; if (c.badgeT <= 0 && !c.waiting) c.badge.visible = false; }
   }
 }
 
@@ -118,14 +111,30 @@ function patienceDrain(c, dtMin, base) {
   c.patience -= r * dtMin;
 }
 
-function waitBubble(c) {
-  const p = c.patience;
-  const col = p > 60 ? '#2fa36b' : p > 30 ? '#f39c12' : '#e5172f';
-  const glyph = c.state === 'serviceWait' ? '?' : '…';
-  const key = glyph + col;
-  if (c.bubbleKey !== key) { c.bubbleKey = key; c.bubble.material.map = bubbleTexture(glyph, col); c.bubble.material.needsUpdate = true; }
-  c.bubble.visible = true;
-  c.waitBubble = true;
+/** While a shopper waits, a badge shows what for (a clock, or a speech bubble at the service desk) and a ring of patience left. */
+function waitBadge(c) {
+  if (c.badgeT > 0) return;   // let a flashed badge finish first
+  showBadge(c.badge, c.state === 'serviceWait' ? 'help' : 'wait', c.patience / 100);
+  c.waiting = true;
+}
+function stopWaiting(c) {
+  c.waiting = false;
+  if (c.badgeT <= 0) c.badge.visible = false;
+}
+
+const WAITS = new Set(['queue', 'atCounter', 'serviceWait']);
+/** What a shopper holds and how they stand: a basket once inside, a paid-for bag on the way out, arms folded when fed up. */
+function dress(c) {
+  const r = c.mesh.userData.rig;
+  let prop = null;
+  if (c.intent !== 'service') {
+    if (c.state === 'exit') prop = c.outcome === 'served' && c.basket.length ? 'bag' : null;
+    else if (c.state !== 'enter') prop = 'basket';
+  }
+  const sig = `${prop}:${c.basket.length}`;
+  if (c.propSig !== sig) { c.propSig = sig; setProp(c.mesh, prop, prop ? c.basket.map(sku => P[sku].color) : []); }
+  const fedUp = c.patience < 30 && !c.moving && (WAITS.has(c.state) || c.waitingOutside);
+  r.pose = fedUp ? 'cross' : c.state === 'browse' && c.timer < 0.7 ? 'reach' : null;
 }
 
 function tick(c, dt, dtMin) {
@@ -136,7 +145,7 @@ function tick(c, dt, dtMin) {
         c.slipped = true;
         G.kpi.slips++;
         adjustMood(c, -25, 'Slipped on a spill nobody cleaned up!');
-        showBubble(c, '!', '#e5172f', 2.5);
+        flashBadge(c, 'alert', 2.5);
         toast(`${c.name} slipped on a spill. Clean it up with the mop.`, 'crit', { pin: `spill:${s.id}` });
       }
     }
@@ -147,15 +156,15 @@ function tick(c, dt, dtMin) {
         if (!c.waitingOutside) { c.waitingOutside = true; goTo(c, ENTRANCE.wait[0] + randf(-1.2, 1.2), ENTRANCE.wait[1] + randf(0, 1.2)); }
         follow(c, dt);
         patienceDrain(c, dtMin, 4);
-        waitBubble(c);
+        waitBadge(c);
         if (c.patience <= 0) {
-          c.waitBubble = false;
+          stopWaiting(c);
           adjustMood(c, -50, 'The entrance door was jammed shut.');
           finishCustomer(c, 'lost');
         }
         return;
       }
-      if (c.waitingOutside) { c.waitingOutside = false; c.waitBubble = false; c.bubble.visible = false; c.patience = 100; }
+      if (c.waitingOutside) { c.waitingOutside = false; stopWaiting(c); c.patience = 100; }
       if (!c.path) goTo(c, ENTRANCE.inside[0] + randf(-0.5, 0.5), ENTRANCE.inside[1]);
       if (follow(c, dt)) { c.path = null; nextGoal(c); }
       return;
@@ -168,7 +177,7 @@ function tick(c, dt, dtMin) {
       if (c.timer <= 0) {
         const sku = c.list[c.listIdx];
         if (takeFromShelf(sku)) c.basket.push(sku);
-        else { c.missed.push(sku); showBubble(c, '!', '#e5172f', 2.2); }
+        else { c.missed.push(sku); flashBadge(c, 'missing', 2.2); }
         c.listIdx++;
         nextGoal(c);
       }
@@ -182,7 +191,7 @@ function tick(c, dt, dtMin) {
       follow(c, dt);
       if (!c.moving) c.heading = 0;
       patienceDrain(c, dtMin, (c.lane === 1 && !L.open) || laneStall(c.lane) ? 1.8 : 1.15);
-      if (G.t - (c.queuedAt ?? G.t) > 4) waitBubble(c);
+      if (G.t - (c.queuedAt ?? G.t) > 4) waitBadge(c);
       c.switchT -= dt;
       if (c.switchT <= 0) { c.switchT = 4; if (maybeSwitch(c)) c.dest = null; }
       if (c.patience <= 0) abandon(c, 'Gave up waiting in the checkout queue.');
@@ -197,8 +206,8 @@ function tick(c, dt, dtMin) {
     case 'atCounter': {
       c.heading = Math.PI / 2;
       patienceDrain(c, dtMin, c.servedAt != null ? 0.4 : 1.1);
-      if (c.servedAt == null && G.t - c.atCounterSince > 2) waitBubble(c);
-      else if (c.servedAt != null) { c.waitBubble = false; c.bubble.visible = false; }
+      if (c.servedAt == null && G.t - c.atCounterSince > 2) waitBadge(c);
+      else if (c.servedAt != null && c.waiting) stopWaiting(c);
       if (c.patience <= 0) abandon(c, 'Stood at the till and nobody came.');
       return;
     }
@@ -212,19 +221,19 @@ function tick(c, dt, dtMin) {
     case 'serviceWait': {
       c.heading = 0;
       patienceDrain(c, dtMin, 1.0);
-      waitBubble(c);
+      waitBadge(c);
       if (c.patience <= 0) {
-        c.waitBubble = false;
+        stopWaiting(c);
         const cs = G.crm.cases.find(x => x.id === c.caseId);
         if (cs && cs.status === 'waiting') abandonCase(cs, c); else finishCustomer(c, 'lost');
       }
       return;
     }
     case 'exit': {
-      c.waitBubble = false;
+      if (c.waiting) stopWaiting(c);
       if (!c.exitStarted) {
         c.exitStarted = true;
-        if (c.mood >= 75) showBubble(c, '+', '#2fa36b', 1.8); else if (c.mood < 40) showBubble(c, '−', '#e5172f', 1.8);
+        if (c.mood >= 75) flashBadge(c, 'happy', 1.8); else if (c.mood < 40) flashBadge(c, 'upset', 1.8);
         c.path = null; c.exitLeg = 0;
       }
       const legs = [EXIT_VIA, ENTRANCE.inside, ENTRANCE.outside, ENTRANCE.spawn];
@@ -252,7 +261,7 @@ function abandon(c, note) {
   for (const sku of c.basket) G.inv[sku].shelf = Math.min(P[sku].cap, G.inv[sku].shelf + 1);
   c.basket = [];
   adjustMood(c, -40, note);
-  c.waitBubble = false;
+  stopWaiting(c);
   finishCustomer(c, 'lost');
   toast(`${c.name} abandoned a basket worth $${value.toFixed(2)}`, 'warn');
 }

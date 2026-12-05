@@ -350,7 +350,7 @@ async function start(hot) {
       goto(key);
       return true;
     };
-    window.ShopPlorm = { G, R, CAREER, PL, gpu, compute, wallet, scene, renderer: () => renderer, startShift, endShift, enterTitle, emit, useAt };
+    window.ShopPlorm = { G, R, CAREER, PL, gpu, compute, wallet, scene, cam, renderer: () => renderer, startShift, endShift, enterTitle, emit, useAt };
   }
   enterTitle();
   requestAnimationFrame(t => {

@@ -31,6 +31,7 @@ This document is the design. The table says what the build contains today.
 | Day 2 back-office onboarding, v2 review categories, ticker board and cash-office safe in 3D | Built and tested |
 | Sound for the ticker board, the safe and the close stamp | Built, not checked by ear |
 | Interface upgrade: one design system on every screen (HUD, world tags, PlormOS, station screens, cash-up, review) for desktop, phone landscape and phone portrait | Built and checked in a headless browser at 1440×900, 844×390 and 390×844 |
+| People upgrade: shoppers dressed by age, staff in work clothes (Leo in the backroom, Omar on Day 2), poses, baskets that fill, icon badges over heads, name labels | Built and checked in a headless browser, close up and at play zoom. A person costs 12 to 17 draw calls with shadows (22 to 26 before), with more detail |
 
 "Tested" means unit tests (`bun test`: 44 tests covering the ledger, matching, the cash-up, bank items, the close, the wallet and its pricing, and the compute engines) and scripted play-throughs of full shifts in a headless browser.
 
@@ -79,7 +80,11 @@ A single low-poly building, about 32 × 24 m, viewed from a third-person orbit c
 | Office | Time clock, **back-office PC** (PC-1, the finance workstation), network rack (SW-1), **cash-office safe** (new: its light blinks amber while a deposit bag is waiting), Dana. |
 | Break room | Table, lockers, staff coffee machine CM-1, **PlormEx ticker board** (new): an LED wall above the lockers with the PLX-8 index, the eight listed stocks and the five commodity indices, redrawn every game minute. Using it opens Markets. |
 
-**People.** Shoppers are procedurally generated (name, age, date of birth, ID expiry, basket, payment method, patience, mood). Mia staffs Lane 2. Dana and Omar work in the office.
+**People.** Shoppers are procedurally generated (name, age, date of birth, ID expiry, basket, payment method, patience, mood). How they look follows their age: teens in tees and hoodies, often with a backpack; adults in shirts, jackets, dresses and skirts, some with a tote, a cap or a beard; seniors going grey, more often in glasses or a sun hat, some walking with a slight stoop. Looks come from a small generator of their own, seeded by the shopper, so dressing people never changes the day's dice.
+
+Inside the store a shopper carries a red PlormMart basket that fills with what they pick, in the products' colours. Shoppers reach for the shelf as they take an item, fold their arms when their patience runs low, and leave with a paper PlormMart bag once they have paid.
+
+Staff wear their jobs. Mia (Lane 2) wears the uniform you wear: white shirt, tomato vest, name badge. She scans at her till while she serves. Dana (office) wears a navy jacket and a lanyard and reads her tablet until you come over. **Leo Park** (backroom, hi-vis vest) carries cases from the dock to the racks and now and then takes flattened boxes to the baler. **Omar Haddad** (Finance, shirt and tie) waits by the office PC on career Day 2. Walk up to a coworker and a label shows their name and job, and they look up at you. While PlormOS is open on the handheld, you hold the handheld up and read it, even as you walk.
 
 **Floating tags** mark anything that needs the player, including (new) supplier invoices waiting in the AP inbox, the cash-up after closing, and the day close.
 
@@ -448,6 +453,10 @@ One design system runs through every screen. The interactive mock-ups are on the
 
 **World tags.** A tag has a shape (a label with a pointer), an icon and words: *Lane 1 · shopper waiting*, *F-01 · compressor relay failure*, *Dock · delivery to receive*, *Spill · mop it up*. Colour gives urgency and the screen reader hears it as a word: red *Urgent*, yellow *Needs you*, blue *To do*, green *Next*. When the spot is off screen (or under the HUD), important tags pin to the screen edge as white tabs rounded on the side they point to, with an arrow that turns towards the spot; they slide along the edge to stay clear of the HUD, the toasts and each other. Clicking any tag walks you there.
 
+**Badges over people.** A round badge with a pointer, outlined in ink so it reads on any background, says what a shopper needs with an icon: a **clock** while they wait (queue, till, a jammed door) and a **speech bubble** on blue while they wait at the service desk. Both carry a ring that empties as patience runs out, green, then amber, then red: the ring's length says how much is left, so colour is never the only signal. Short-lived badges: a **box with a slash** (the item was not on the shelf), a **smile** or a **frown** as they leave, an **alert** when they slip on a spill. Mia shows the alert badge while her lane is stalled.
+
+**Name labels.** Coworkers carry a label, name over job, white on ink. It fades in when you are within 4.5 m and keeps one size on screen whatever the zoom; a badge moves up above it.
+
 **PlormOS** (handheld, or the office PC) has twelve apps on a rail grouped by place: Home; **Floor** (Mail, Inventory, Purchasing, Maintenance, IT service, Customers); **Office** (Ledger, Finance, Markets); **You** (People, Performance). Badges count what is new; a red badge means an urgent fault or ticket. The handheld docks on the right of the store view; at the office PC it fills the window. Posting in Ledger and Finance needs the office PC and the office network; the handheld shows them read-only with **Locate PC**.
 
 - **Purchasing:** pick the item and cases (stepper), read the forecast (*Use N*), then choose one of three **quote cards** (supplier, delivery, terms, chance of short lines, total, per unit and freight, *Best price*). The footer says who approves it and when it arrives, then **Raise PO · $X**.
@@ -471,7 +480,7 @@ One design system runs through every screen. The interactive mock-ups are on the
 
 ## 15. Art and audio
 
-- **Look:** clean low-poly geometry with soft shadows, a bright tiled floor, colour coding by department. The ticker board is an emissive LED wall.
+- **Look:** clean low-poly geometry with soft shadows, a bright tiled floor, colour coding by department. The ticker board is an emissive LED wall. People are jointed, low-poly figures with simple faces (eyes, brows, nose), hair styles and builds; shoppers never wear the staff colours (tomato vest, hi-vis yellow), so staff are easy to spot.
 - **Palette:** tomato `#ff4b2b` (logo and large shapes), action red `#db3517` (primary buttons, white text), price-tag yellow `#ffd60a`, ink `#17171c`, shop-floor metal `#e9e6e0`, paper `#fbfaf6`. Status pairs a bright fill for shapes with a dark ink for text: good `#3ddc84` / `#0f6b3a`, critical `#ff2d2d` / `#b3120f`, warning `#ffb020` / `#7a4d00`, info `#3d8bff` / `#1b4fb8`.
 - **Type:** Archivo for UI and headlines, IBM Plex Mono for numbers, codes, tickers, ledgers and the receipt.
 - **Metaphors:** price tag (clock), rugged handheld (PlormOS), thermal receipt and rubber stamp (review), ledger paper with ruled columns (Ledger), green-on-black LED ticker (Markets).
@@ -490,6 +499,8 @@ One design system runs through every screen. The interactive mock-ups are on the
 ### 16.2 Rendering
 
 `WebGPURenderer` with node materials, PCF shadows and neutral tone mapping. At boot, a two-frame self-test on a tiny on-page canvas checks that WebGPU can actually present; if it cannot (some drivers, headless software GPUs), or if the player picks it in settings, the renderer starts on its WebGL 2 backend. `?webgl2` and `?webgpu` force either for testing.
+
+People are built from a look by one builder (`world/people.js`). Each moving part (torso, head, upper arms, forearms, legs) is one mesh whose pieces are merged and coloured per vertex, and every person shares one material, so a person costs eight draw calls (and the same again for their shadow) however detailed the outfit. A shopper's own geometry is freed when they leave the store. Badges and labels are sprites drawn on canvas; the badge icons are the interface's own stroke icons.
 
 ### 16.3 State
 

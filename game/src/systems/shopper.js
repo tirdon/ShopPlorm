@@ -4,6 +4,7 @@ import { G } from '../core/state.js';
 import { randi, randf, chance, pick, weighted } from '../core/rng.js';
 import { clamp, gameDate, addDays, yearsBetween } from '../core/util.js';
 import { emit, changed } from '../core/bus.js';
+import { shopperLook } from '../data/looks.js';
 
 let nextCust = 1;
 
@@ -35,15 +36,11 @@ export function makeShopper(day, intent = 'shop') {
     const ex = expired ? addDays(today, -randi(1, 20)) : addDays(today, randi(1, 30));
     coupon = { sku, amount: [0.5, 1, 1.5, 2][randi(0, 3)], expires: ex, expired };
   }
-  const look = {
-    shirt: pick(['#2d6cdf', '#16a085', '#8e44ad', '#e67e22', '#2c3e50', '#c0392b', '#f1c40f', '#1abc9c', '#e84393', '#6c5ce7', '#00a8ff', '#ff7675']),
-    pants: pick(['#2d3436', '#34495e', '#596275', '#3d3d6b', '#6d4c41', '#1e272e']),
-    skin: pick(['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#d29f6f']),
-    hair: pick(['#2d1b0e', '#4a2c17', '#0f0f0f', '#a0522d', '#d4a76a', '#7f8c8d', '#f5e6c8']),
-    scale: randf(0.9, 1.07),
-  };
+  const id = nextCust++;
+  // looks come from their own seeded generator (age-aware), so dressing shoppers never moves the gameplay dice
+  const look = shopperLook(realAge, id * 7919 + day * 131);
   return {
-    id: nextCust++, intent, name: `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`,
+    id, intent, name: `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`,
     list, basket: [], missed: [], age: realAge, dob, idExpires, idExpired: idExpires < today,
     pay, cash: Math.round(cash * 100) / 100, coupon, look,
     mood: 78, patience: 100, notes: [], state: 'enter', lane: null, queuedAt: null, servedAt: null,

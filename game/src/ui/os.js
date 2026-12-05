@@ -90,12 +90,15 @@ export function openOS(o = {}) {
   on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (!el.os.contains(a) || (a?.classList.contains('rail-btn') && !a.classList.contains('on'))) on?.focus({ preventScroll: true });
   sfx('click');
+  emit('os:shown', { source: OS.source });
 }
 export function closeOS() {
+  const was = OS.open;
   OS.open = false;
   R.osOpen = false;
   el.os.hidden = true;
   document.body.classList.remove('os-open');
+  if (was) emit('os:hidden');
 }
 
 export function online() {

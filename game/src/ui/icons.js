@@ -54,7 +54,26 @@ const P = {
   wifioff: '<path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.5a10 10 0 0 1 4-2.3"/><path d="M19 12.5a10 10 0 0 0-3-2"/><path d="M2 9a15 15 0 0 1 4.5-3M22 9a15 15 0 0 0-9.5-4"/><path d="M12 20h.01"/>',
   arrow: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  frown: '<circle cx="12" cy="12" r="9"/><path d="M8.5 16.5a4.5 4.5 0 0 1 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
 };
 export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.dot}</svg>`;
+}
+/** Draw an icon into a 2D canvas, centred on (x, y): for textures in the 3D store, such as the badges over people. */
+export function drawIcon(g, name, x, y, size, color = '#17171c', width = 2) {
+  g.save();
+  g.translate(x - size / 2, y - size / 2);
+  g.scale(size / 24, size / 24);
+  g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const m of (P[name] || P.dot).matchAll(/<(path|circle|rect)\s([^>]*?)\/?>/g)) {
+    const a = Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(k => [k[1], k[2]]));
+    if (m[1] === 'path') { g.stroke(new Path2D(a.d)); continue; }
+    g.beginPath();
+    if (m[1] === 'circle') g.arc(+a.cx, +a.cy, +a.r, 0, Math.PI * 2);
+    else if (a.rx && g.roundRect) g.roundRect(+a.x, +a.y, +a.width, +a.height, +a.rx);
+    else g.rect(+a.x, +a.y, +a.width, +a.height);
+    g.stroke();
+  }
+  g.restore();
 }

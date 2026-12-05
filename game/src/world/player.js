@@ -1,16 +1,23 @@
 // The employee: keyboard/joystick movement relative to the camera, click-to-walk, carried items.
+// You wear the store uniform; while PlormOS is open on the handheld you hold it up and read it as you walk.
 import * as THREE from 'three/webgpu';
 import { G, R, CFG, hasPerk } from '../core/state.js';
 import { P } from '../data/catalog.js';
-import { makePerson, animatePerson, box, cyl, at, grp, mat } from './models.js';
+import { box, cyl, at, grp } from './models.js';
+import { makePerson, animatePerson } from './people.js';
+import { PLAYER_LOOK } from '../data/looks.js';
+import { on } from '../core/bus.js';
 import { walkable, findPath } from './nav.js';
 import { scene, cam } from './scene.js';
 
-export const PL = { mesh: null, x: 0, z: 0, heading: 0, path: null, onArrive: null, input: { x: 0, z: 0 }, moving: false, carryMesh: null, carryKey: '' };
+export const PL = { mesh: null, x: 0, z: 0, heading: 0, path: null, onArrive: null, input: { x: 0, z: 0 }, moving: false, carryMesh: null, carryKey: '', reading: false };
 
 export function initPlayer() {
-  PL.mesh = makePerson({ shirt: '#ffffff', vest: '#ff4b2b', pants: '#2b2f3a', skin: '#c68642', hair: '#1f140b', badge: true, cap: '#ff4b2b' });
+  PL.mesh = makePerson({ ...PLAYER_LOOK, device: true });
   scene.add(PL.mesh);
+  // the office PC is a desk screen; anywhere else PlormOS is the handheld in your hands
+  on('os:shown', o => { PL.reading = o?.source !== 'pc'; });
+  on('os:hidden', () => { PL.reading = false; });
   return PL;
 }
 
@@ -82,7 +89,9 @@ export function updatePlayer(dt) {
   PL.mesh.rotation.y = PL.heading;
   G.player.x = PL.x; G.player.z = PL.z;
   syncCarry();
-  PL.mesh.userData.rig.holding = !!G.player.carry;
+  const rig = PL.mesh.userData.rig;
+  rig.holding = !!G.player.carry;
+  rig.pose = PL.reading && !G.player.carry ? 'handheld' : null;
   animatePerson(PL.mesh, PL.moving, dt, v / 3.2);
 }
 
@@ -111,4 +120,4 @@ function syncCarry() {
 }
 
 export const playerPos = () => ({ x: PL.x, z: PL.z });
-void THREE; void R; void mat;
+void THREE; void R;
