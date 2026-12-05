@@ -279,19 +279,21 @@ export function makePerson(look = {}) {
   g.userData.rig = {
     body, upper, legL, legR, armL, armR, foreL, foreR, head, device, own,
     phase: Math.random() * 6, gait: o.stoop ? 0.75 : 1, stoop: o.stoop || 0,
-    pose: null, holding: false, holdR: false, lookYaw: 0, prop: null, propKey: '',
+    pose: null, holding: false, holdR: false, lookYaw: 0, prop: null, propKey: '', propY: 0,
   };
   return g;
 }
 
 // ------------------------------------------------------------- poses and animation
-// [upper-arm pitch (− raises it forward), upper arm towards the body, forearm pitch, forearm turned in]
+// [upper-arm pitch (− raises it forward), upper arm towards the body, forearm pitch, forearm turned in];
+// { L } or { R } poses one arm and leaves the other free
 const POSES = {
   carry: [-0.95, 0.04, -0.5, 0.06],
   handheld: [-0.3, 0.12, -1.15, 0.5],
   cross: [-0.55, -0.08, -1.35, 1.25],
   till: [-0.45, 0.06, -0.85, 0.3],
   reach: { L: [-1.25, 0.12, -0.25, 0.05] },
+  mop: { R: [-0.35, -0.1, -0.3, 0] },   // the hand ends up at (0.32, 0.82, 0.22) on a mid build: player.js hangs the mop there
 };
 const BASKET = [0.02, -0.22, -0.1, 0];
 
@@ -303,7 +305,7 @@ function setArm(up, fore, [a, b, c, d], side, k) {
 }
 
 /**
- * Walk cycle, idle sway and poses. rig.pose: 'handheld' | 'cross' | 'till' | 'reach' | null;
+ * Walk cycle, idle sway and poses. rig.pose: 'handheld' | 'cross' | 'till' | 'reach' | 'mop' | null;
  * rig.holding (a carried case) wins over the pose; rig.holdR keeps the right hand on a basket or bag.
  */
 export function animatePerson(p, moving, dt, speed = 1) {
@@ -329,8 +331,8 @@ export function animatePerson(p, moving, dt, speed = 1) {
   const P = pose ? POSES[pose] : null;
   const swing = moving ? s * 0.45 * r.gait : 0;
   const free = sw => [sw, 0.05, -0.14 - Math.max(0, -sw) * 0.5, 0];
-  const pl = P ? (P.L || P) : null;
-  let pr = P && !P.L ? P : null;
+  const pl = P ? (P.L || (P.R ? null : P)) : null;
+  let pr = P ? (P.R || (P.L ? null : P)) : null;
   if (!pr && r.holdR) pr = [BASKET[0] + swing * 0.12, BASKET[1], BASKET[2], 0];
   if (pose === 'till') pr = [P[0], P[1], P[2], P[3] + Math.sin(r.phase * 2.6) * 0.3];
   setArm(r.armL, r.foreL, pl || free(-swing), 1, pl ? k : kf);
@@ -340,6 +342,8 @@ export function animatePerson(p, moving, dt, speed = 1) {
   r.head.rotation.y += (r.lookYaw - r.head.rotation.y) * k;
   r.upper.rotation.x += (r.stoop + (moving ? 0.035 : 0) - r.upper.rotation.x) * k;
   if (r.device) r.device.visible = pose === 'handheld';
+  // to fold their arms, a fed-up shopper puts the basket down at their feet
+  if (r.prop) r.prop.position.y += ((pose === 'cross' ? 0 : r.propY) - r.prop.position.y) * k;
 }
 
 /** Turn a person's head towards a point on the floor (within reach of the neck), or back to the front. */
@@ -389,7 +393,8 @@ export function setProp(p, kind, colors = []) {
   const m = new THREE.Mesh(propGeo(kind, colors), PEOPLE_MAT);
   m.castShadow = true;
   const ax = r.armR.position.x;
-  m.position.set(ax + 0.1, kind === 'basket' ? 0.42 : 0.43, 0.03);
+  r.propY = kind === 'basket' ? 0.42 : 0.43;   // the handle sits in the hand
+  m.position.set(ax + 0.1, r.propY, 0.03);
   r.body.add(m);
   r.prop = m;
 }

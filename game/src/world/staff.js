@@ -66,6 +66,7 @@ export function initStaff() {
 
 function walk(n, dt, speed = 1.6) {
   if (!n.path || !n.path.length) { n.moving = false; return true; }
+  if (dt <= 0) { n.moving = false; return false; }   // the world is paused: stand still rather than walk on the spot
   const [tx, tz] = n.path[0];
   const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
   const step = speed * dt;
@@ -142,7 +143,8 @@ export function updateStaff(dt, worldDt) {
     // Dana reads her tablet until you come over; anyone not busy looks up at you
     if (n === ST.dana) rig.pose = near < LOOK ? null : 'handheld';
     lookAt(n.mesh, PL.x, PL.z, near < LOOK && !n.moving && !(n === mia && serving));
-    animatePerson(n.mesh, n.moving, dt, 0.8);
+    // steps keep pace with store time (fast on your break, slow while you read); standing still runs in real time
+    animatePerson(n.mesh, n.moving, n.moving ? worldDt : dt, 0.8);
     // the label sits over the head; a badge (Mia's stalled lane) moves up above it
     const lh = updateLabel(n.label, near < NEAR, dt, camera, viewH);
     n.badge.position.y = lh > 0 ? LABEL_Y + lh + 0.05 : BADGE_Y;

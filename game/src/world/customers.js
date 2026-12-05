@@ -13,6 +13,7 @@ import { adjustMood, finishCustomer } from '../systems/shopper.js';
 import { openCase, abandonCase } from '../systems/crm.js';
 
 const SPEED = CFG.CUST_WALK;
+const SLIP_RATE = 1.2;   // per second in a spill: about the 2% a frame shoppers had at 60 fps
 
 export function initCustomers() {
   on('spawn:customer', spawn);
@@ -138,15 +139,17 @@ function dress(c) {
 }
 
 function tick(c, dt, dtMin) {
-  // shoppers slip on spills they walk through
-  if (c.state !== 'exit' && !c.slipped && G.spills?.length) {
+  // shoppers slip on spills they walk through: a chance per second of store time in the spill
+  // (never while the game is paused, and the same at any frame rate)
+  if (dt > 0 && c.state !== 'exit' && !c.slipped && G.spills?.length) {
     for (const s of G.spills) {
-      if (Math.hypot(s.x - c.x, s.z - c.z) < 0.7 && chance(0.02)) {
+      if (Math.hypot(s.x - c.x, s.z - c.z) < 0.7 && chance(1 - Math.exp(-SLIP_RATE * dt))) {
         c.slipped = true;
         G.kpi.slips++;
         adjustMood(c, -25, 'Slipped on a spill nobody cleaned up!');
         flashBadge(c, 'alert', 2.5);
         toast(`${c.name} slipped on a spill. Clean it up with the mop.`, 'crit', { pin: `spill:${s.id}` });
+        break;
       }
     }
   }
@@ -199,16 +202,20 @@ function tick(c, dt, dtMin) {
     }
     case 'toCounter': {
       const L = LANES[c.lane];
+      if (c.waiting) stopWaiting(c);   // next up: walking to the till is not waiting
       if (!c.path) goTo(c, L.cx, L.payZ);
       if (follow(c, dt)) { c.state = 'atCounter'; c.path = null; c.atCounterSince = G.t; }
       return;
     }
     case 'atCounter': {
       c.heading = Math.PI / 2;
-      patienceDrain(c, dtMin, c.servedAt != null ? 0.4 : 1.1);
-      if (c.servedAt == null && G.t - c.atCounterSince > 2) waitBadge(c);
-      else if (c.servedAt != null && c.waiting) stopWaiting(c);
-      if (c.patience <= 0) abandon(c, 'Stood at the till and nobody came.');
+      // a frozen till, a locked-out cashier or a cashier gone to lunch halfway through the sale is waiting, not service
+      const stalled = !!laneStall(c.lane);
+      const served = c.servedAt != null && !stalled;
+      patienceDrain(c, dtMin, served ? 0.4 : stalled ? 1.8 : 1.1);
+      if (!served && (stalled || G.t - c.atCounterSince > 2)) waitBadge(c);
+      else if (served && c.waiting) stopWaiting(c);
+      if (c.patience <= 0) abandon(c, c.servedAt != null ? 'Got stuck at the till halfway through paying.' : 'Stood at the till and nobody came.');
       return;
     }
     case 'toDesk':

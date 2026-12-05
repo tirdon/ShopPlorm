@@ -10,6 +10,8 @@ import { on } from '../core/bus.js';
 import { walkable, findPath } from './nav.js';
 import { scene, cam } from './scene.js';
 
+const MOP_LEAN = 0.42;   // how far the mop leans forward from upright
+
 export const PL = { mesh: null, x: 0, z: 0, heading: 0, path: null, onArrive: null, input: { x: 0, z: 0 }, moving: false, carryMesh: null, carryKey: '', reading: false };
 
 export function initPlayer() {
@@ -89,9 +91,11 @@ export function updatePlayer(dt) {
   PL.mesh.rotation.y = PL.heading;
   G.player.x = PL.x; G.player.z = PL.z;
   syncCarry();
-  const rig = PL.mesh.userData.rig;
-  rig.holding = !!G.player.carry;
-  rig.pose = PL.reading && !G.player.carry ? 'handheld' : null;
+  const rig = PL.mesh.userData.rig, carry = G.player.carry;
+  rig.holding = carry?.type === 'case';
+  rig.pose = carry?.type === 'mop' ? 'mop' : PL.reading && !carry ? 'handheld' : null;
+  // sweep the mop from side to side while mopping up
+  if (carry?.type === 'mop' && PL.carryMesh) PL.carryMesh.rotation.y = R.action?.label?.startsWith('Mopping') ? Math.sin(R.action.t * 9) * 0.35 : 0;
   animatePerson(PL.mesh, PL.moving, dt, v / 3.2);
 }
 
@@ -100,7 +104,12 @@ function syncCarry() {
   const key = c ? `${c.type}:${c.sku || ''}` : '';
   if (key === PL.carryKey) return;
   PL.carryKey = key;
-  if (PL.carryMesh) { PL.mesh.userData.rig.body.remove(PL.carryMesh); PL.carryMesh = null; }
+  if (PL.carryMesh) {
+    // each pick-up builds its own geometry (materials are shared): free it when you put the thing down
+    PL.mesh.userData.rig.body.remove(PL.carryMesh);
+    PL.carryMesh.traverse(o => o.geometry?.dispose());
+    PL.carryMesh = null;
+  }
   if (!c) return;
   if (c.type === 'case') {
     PL.carryMesh = grp(
@@ -110,14 +119,16 @@ function syncCarry() {
     );
     PL.carryMesh.position.set(0, 1.0, 0.36);
   } else if (c.type === 'mop') {
-    const stick = at(cyl(0.02, 0.02, 1.5, '#8b5a2b', 6), 0, 0, 0);
-    stick.rotation.x = 0.6;
-    const head = at(box(0.32, 0.08, 0.12, '#e8e8e8'), 0, -0.68, 0.42);
+    // in the right hand (the 'mop' pose), the stick leaning forward and the head flat on the floor in front
+    const stick = at(cyl(0.02, 0.02, 1.26, '#8b5a2b', 6), 0, -0.18, 0);
+    const head = at(box(0.34, 0.07, 0.14, '#e8e8e8'), 0, -0.855, 0);
+    head.rotation.x = MOP_LEAN;
     PL.carryMesh = grp(stick, head);
-    PL.carryMesh.position.set(0.25, 0.95, 0.3);
+    PL.carryMesh.position.set(0.32, 0.82, 0.22);
+    PL.carryMesh.rotation.set(-MOP_LEAN, 0, 0, 'YXZ');   // YXZ: turning it sweeps the head around the hand
   }
   if (PL.carryMesh) PL.mesh.userData.rig.body.add(PL.carryMesh);
 }
 
 export const playerPos = () => ({ x: PL.x, z: PL.z });
-void THREE; void R;
+void THREE;
