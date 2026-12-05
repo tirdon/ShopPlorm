@@ -309,40 +309,40 @@ export function refreshPins() {
   const n1 = lane1Waiting();
   const st2 = laneStall(2);
   if (L1.open && n1) {
-    list.push({ id: 'lane1', pos: SPOT.lane1, text: counterCustomer() && !L1.txn ? 'Customer waiting at Lane 1' : `${n1} at Lane 1`, kind: n1 > 2 ? 'crit' : 'warn', icon: 'cart', edge: true, go: 'lane1' });
+    list.push({ id: 'lane1', pos: SPOT.lane1, text: counterCustomer() && !L1.txn ? 'Lane 1 · shopper waiting' : `Lane 1 · ${n1} waiting`, kind: n1 > 2 ? 'crit' : 'warn', icon: 'cart', edge: true, go: 'lane1' });
   } else if (!L1.open && G.t >= CFG.OPEN && G.t < CFG.CLOSE && G.hr.clockIn != null && !G.hr.onBreak && (G.lanes[2].queue.length >= 3 || st2)) {
-    list.push({ id: 'lane1', pos: SPOT.lane1, text: 'Open Lane 1', kind: st2 ? 'warn' : 'info', icon: 'cart', edge: !!st2, go: 'lane1' });
+    list.push({ id: 'lane1', pos: SPOT.lane1, text: 'Lane 1 · open it', kind: st2 ? 'warn' : 'info', icon: 'cart', edge: !!st2, go: 'lane1' });
   }
-  if (st2 && st2 !== 'Mia on break') list.push({ id: 'lane2', pos: [SPOT.lane2[0], SPOT.lane2[1] + 0.5, SPOT.lane2[2]], text: `Lane 2: ${st2}`, kind: 'warn', icon: 'alert', edge: true, go: st2 === 'POS frozen' ? 'ci:POS-2' : 'lane2eq' });
+  if (st2 && st2 !== 'Mia on break') list.push({ id: 'lane2', pos: [SPOT.lane2[0], SPOT.lane2[1] + 0.5, SPOT.lane2[2]], text: `Lane 2 · ${st2}`, kind: 'warn', icon: 'alert', edge: true, go: st2 === 'POS frozen' ? 'ci:POS-2' : 'lane2eq' });
   for (const w of activeWOs()) {
     if (w.type === 'PM' && !(w.status === 'overdue' || w.due - G.t <= 60)) continue;
     const crit = w.prio === 'Emergency' || w.prio === 'High';
-    list.push({ id: `wo:${w.id}`, pos: SPOT[w.asset], text: w.type === 'CM' ? `${w.asset} ${cut(w.title)}` : `PM ${w.asset} ${w.status === 'overdue' ? 'overdue' : fmt(w.due)}`, kind: w.type === 'PM' ? 'info' : crit ? 'crit' : 'warn', icon: 'wrench', edge: w.type === 'CM', go: `asset:${w.asset}` });
+    list.push({ id: `wo:${w.id}`, pos: SPOT[w.asset], text: w.type === 'CM' ? `${w.asset} · ${cut(w.title.replace(/^[A-Z](?=[a-z])/, ch => ch.toLowerCase()))}` : `${w.asset} · PM ${w.status === 'overdue' ? 'overdue' : `due ${fmt(w.due)}`}`, kind: w.type === 'PM' ? 'info' : crit ? 'crit' : 'warn', icon: 'wrench', edge: w.type === 'CM', go: `asset:${w.asset}` });
   }
   for (const t of openTickets()) {
     if (!t.ci || t.kind !== 'incident' || !SPOT[t.ci]) continue;
-    list.push({ id: `tk:${t.id}`, pos: SPOT[t.ci], text: `${t.ci} ${t.triaged ? `P${t.priority}` : 'new ticket'}`, kind: t.truePriority <= 2 ? 'crit' : 'warn', icon: 'ticket', edge: true, go: `ci:${t.ci}` });
+    list.push({ id: `tk:${t.id}`, pos: SPOT[t.ci], text: `${t.ci} · ${t.triaged ? `P${t.priority} ticket` : 'new ticket'}`, kind: t.truePriority <= 2 ? 'crit' : 'warn', icon: 'ticket', edge: true, go: `ci:${t.ci}` });
   }
-  if (dockPOs().length) list.push({ id: 'dock', pos: SPOT.dock, text: 'Delivery to receive', kind: 'info', icon: 'truck', edge: true, go: 'dock' });
-  if (waitingCases().length) list.push({ id: 'desk', pos: SPOT.desk, text: `${waitingCases().length} at the service desk`, kind: 'warn', icon: 'chat', edge: true, go: 'desk' });
-  for (const s of G.spills || []) list.push({ id: `spill:${s.id}`, pos: [s.x, 0.7, s.z], text: 'Spill', kind: 'warn', icon: 'drop', edge: true, go: `spill:${s.id}` });
+  if (dockPOs().length) list.push({ id: 'dock', pos: SPOT.dock, text: 'Dock · delivery to receive', kind: 'info', icon: 'truck', edge: true, go: 'dock' });
+  if (waitingCases().length) list.push({ id: 'desk', pos: SPOT.desk, text: `Desk · ${waitingCases().length} waiting`, kind: 'warn', icon: 'chat', edge: true, go: 'desk' });
+  for (const s of G.spills || []) list.push({ id: `spill:${s.id}`, pos: [s.x, 0.7, s.z], text: 'Spill · mop it up', kind: 'warn', icon: 'drop', edge: true, go: `spill:${s.id}` });
   const c = G.player.carry;
   if (c?.type === 'case') {
     const s = SLOT[c.sku];
     const rack = resolve('rack')?.use;
-    if (G.inv[c.sku].shelf < P[c.sku].cap || !rack) list.push({ id: 'carry', pos: [s.x, 1.5, s.z], text: `Restock ${P[c.sku].name}`, kind: 'good', icon: 'box', edge: true, go: `slot:${c.sku}` });
-    else list.push({ id: 'carry', pos: [rack[0], 1.5, rack[1]], text: 'Return the case to the rack', kind: 'info', icon: 'box', edge: true, go: 'rack' });
+    if (G.inv[c.sku].shelf < P[c.sku].cap || !rack) list.push({ id: 'carry', pos: [s.x, 1.5, s.z], text: `Shelf · restock ${P[c.sku].name}`, kind: 'good', icon: 'box', edge: true, go: `slot:${c.sku}` });
+    else list.push({ id: 'carry', pos: [rack[0], 1.5, rack[1]], text: 'Rack · return the case', kind: 'info', icon: 'box', edge: true, go: 'rack' });
   } else if (c?.type === 'mop' && !(G.spills || []).length) {
-    list.push({ id: 'mop', pos: SPOT.mop, text: 'Return the mop', kind: 'info', icon: 'drop', edge: false, go: 'mop' });
+    list.push({ id: 'mop', pos: SPOT.mop, text: 'Mop · put it back', kind: 'info', icon: 'drop', edge: false, go: 'mop' });
   } else {
     for (const p of PRODUCTS) {
       if (G.inv[p.id].shelf > 0) continue;
       const s = SLOT[p.id];
-      list.push({ id: `oos:${p.id}`, pos: [s.x, 1.3, s.z], text: `Out: ${p.name}`, kind: 'warn', icon: 'box', edge: false, go: 'rack' });
+      list.push({ id: `oos:${p.id}`, pos: [s.x, 1.3, s.z], text: `Out · ${p.name}`, kind: 'warn', icon: 'box', edge: false, go: 'rack' });
     }
   }
-  if (G.hr.clockIn == null) list.push({ id: 'clock', pos: SPOT.timeclock, text: 'Clock in', kind: 'info', icon: 'clock', edge: true, go: 'timeclock' });
-  else if (G.t >= CFG.CLOSE && G.hr.clockOut == null) list.push({ id: 'clock', pos: SPOT.timeclock, text: 'Clock out', kind: 'info', icon: 'clock', edge: true, go: 'timeclock' });
+  if (G.hr.clockIn == null) list.push({ id: 'clock', pos: SPOT.timeclock, text: 'Time clock · clock in', kind: 'info', icon: 'clock', edge: true, go: 'timeclock' });
+  else if (G.t >= CFG.CLOSE && G.hr.clockOut == null) list.push({ id: 'clock', pos: SPOT.timeclock, text: 'Time clock · clock out', kind: 'info', icon: 'clock', edge: true, go: 'timeclock' });
   pins = list;
 }
 const fmt = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;

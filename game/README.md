@@ -39,7 +39,9 @@ The market (65,536 trading agents), price-cap and risk Monte Carlo (16,384 paths
 
 - **Start Day 1: onboarding** walks you through the shop floor, one step at a time. **Day 2** does the same for the back office with Omar from Finance. **Quick shift** drops you into a busy day without touching your career.
 - Your shift runs 08:50 to 17:00. One real second is one store minute; time slows to a quarter while a screen is open.
-- Floating tags over the store show what needs you. Click a tag (or use **Show me** on the guide card) to walk there.
+- Floating tags over the store show what needs you, with an icon and words (*F-01 · compressor relay failure*). Red is urgent, yellow needs you, blue is a to-do. When the spot is off screen, the tag pins to the screen edge and its arrow points the way. Click a tag (or use **Show me** on the guide card) to walk there.
+- Messages pop up bottom left, newest at the bottom. PlormOS groups its apps by place: **Floor**, **Office** and **You**.
+- Screens tell you what a button will do before you press it: Purchasing says who approves an order and when it arrives, the AP inbox says what a decision posts, and a button that is off says why.
 - Ledger and Finance only post from the **back-office PC** in the office, and only while the office network is up.
 - After 17:00: cash up Lane 1 (a blind count of the drawer), lock the deposit bag in the office safe, close the day at the PC, then clock out for your review. Better reviews earn XP, promotions, higher wages, a bigger approval limit and perks.
 - Your net pay goes into a wallet that starts with $300. Trade PlormEx stocks and join the ESPP in **PlormOS → Markets → My wallet**, or at the ticker board in the break room. Do not trade on confidential mail from Dana: that is insider dealing.
@@ -51,6 +53,7 @@ The market (65,536 trading agents), price-cap and risk Monte Carlo (16,384 paths
 | PlormOS handheld | Tab | PlormOS button |
 | Camera | Q / R, right-drag, mouse wheel | Drag, pinch |
 | Pause / fast-forward | P / F | Clock buttons |
+| Move between choices (quotes, AP decisions) | Arrow keys | Tap |
 | Close a screen, pause menu | Esc | ✕ |
 
 Progress (day, XP, level, certificates, wallet, holdings and the market) is saved in your browser's local storage. **Reset career** is on the title screen.

@@ -28,11 +28,16 @@ export const OS = {
   tri: { id: null, impact: null, urgency: null },
   verify: null,
 };
+// The rail groups apps by where the work happens: on the shop floor, in the back office, and your own pages.
 const APPS = [
-  ['home', 'Home', 'home'], ['mail', 'Mail', 'mail'], ['inv', 'Inventory', 'box'], ['proc', 'Purchasing', 'truck'],
-  ['ledger', 'Ledger', 'book'], ['fin', 'Finance', 'bank'], ['mkt', 'Markets', 'trend'],
-  ['cmms', 'Maintenance', 'wrench'], ['itsm', 'IT service', 'ticket'], ['crm', 'Customers', 'chat'], ['hr', 'People', 'person'], ['kpi', 'Performance', 'chart'],
+  ['home', 'Home', 'home', ''],
+  ['mail', 'Mail', 'mail', 'Floor'], ['inv', 'Inventory', 'box', 'Floor'], ['proc', 'Purchasing', 'truck', 'Floor'],
+  ['cmms', 'Maintenance', 'wrench', 'Floor'], ['itsm', 'IT service', 'ticket', 'Floor'], ['crm', 'Customers', 'chat', 'Floor'],
+  ['ledger', 'Ledger', 'book', 'Office'], ['fin', 'Finance', 'bank', 'Office'], ['mkt', 'Markets', 'trend', 'Office'],
+  ['hr', 'People', 'person', 'You'], ['kpi', 'Performance', 'chart', 'You'],
 ];
+/** Badges that count faults (red) rather than things to read (yellow). */
+const BADGE_CRIT = new Set(['cmms', 'itsm']);
 // Apps written as their own modules (Ledger, Finance, Markets) register here: render, actions "<app>:<cmd>", inputs.
 const EXT = {};
 export function registerApp(a) {
@@ -62,6 +67,7 @@ export function initOS() {
   os.addEventListener('click', onClick);
   os.addEventListener('input', onInput);
   os.addEventListener('change', onInput);
+  os.addEventListener('keydown', onRadioKey);
   on('os:toggle', () => (OS.open ? closeOS() : openOS()));
   on('os:open', o => openOS(o));
 }
@@ -79,7 +85,10 @@ export function openOS(o = {}) {
   lastHTML = '';
   document.body.classList.add('os-open');
   render(true);
-  if (!el.os.contains(document.activeElement)) el.rail.querySelector('.rail-btn.on')?.focus({ preventScroll: true });
+  const a = document.activeElement, on = el.rail.querySelector('.rail-btn.on');
+  // the rail scrolls on small screens (sideways in portrait): bring the open app into view
+  on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (!el.os.contains(a) || (a?.classList.contains('rail-btn') && !a.classList.contains('on'))) on?.focus({ preventScroll: true });
   sfx('click');
 }
 export function closeOS() {
@@ -108,7 +117,9 @@ function render(force) {
   if (!force && PTR.down) return;
   renderChrome();
   const body = APP_RENDER[OS.app]();
-  const off = !online() ? html`<div class="banner bad">${raw(icon('wifi'))}<span>${OS.source === 'pc' ? 'The office PC has no network.' : 'Handheld offline: showing cached data. Fix the Wi-Fi or use the office PC.'} Network actions are disabled.</span></div>` : '';
+  const off = !online() ? banner('bad', 'wifioff', 'Offline.', OS.source === 'pc'
+    ? 'The office PC has no network, so anything that posts or orders is off until it is back.'
+    : 'The handheld shows cached data, and anything that posts or orders is off. Fix the Wi-Fi, or use the office PC.', fixIT()) : '';
   const out = String(html`${off}${body}`);
   if (out === lastHTML) return;
   lastHTML = out;
@@ -130,18 +141,34 @@ function renderChrome() {
     crm: waitingCases().length,
   };
   for (const [id, a] of Object.entries(EXT)) badges[id] = a.badge?.() || 0;
-  const rail = APPS.map(([id, name, ic]) => `<button type="button" class="rail-btn ${OS.app === id ? 'on' : ''}" data-act="app" data-app="${id}" aria-label="${name}"${OS.app === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${badges[id] ? `<i class="badge">${badges[id]}</i>` : ''}</button>`).join('');
+  const one = ([id, name, ic]) => {
+    const n = badges[id] || 0;
+    return `<button type="button" class="rail-btn ${OS.app === id ? 'on' : ''}" data-act="app" data-app="${id}" aria-label="${name}${n ? `, ${n} ${BADGE_CRIT.has(id) ? 'open' : 'new'}` : ''}"${OS.app === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${n ? `<i class="badge ${BADGE_CRIT.has(id) ? 'crit' : ''}" aria-hidden="true">${n}</i>` : ''}</button>`;
+  };
+  const groups = [...new Set(APPS.map(a => a[3]))];
+  const rail = groups.map(g => {
+    const list = APPS.filter(a => a[3] === g).map(one).join('');
+    return g ? `<div class="rail-grp" role="group" aria-label="${g}"><span class="rail-h" aria-hidden="true">${g}</span>${list}</div>` : list;
+  }).join('');
   if (rail !== lastRail) { lastRail = rail; swapHTML(el.rail, rail); }
 }
 
 // --------------------------------------------------------------- helpers
-const pill = (t, k = '') => html`<span class="pill ${k}">${t}</span>`;
+const PILL_IC = { ok: 'check', crit: 'alert', warn: 'alert' };
+const pill = (t, k = '') => html`<span class="pill ${k}">${PILL_IC[k] ? raw(icon(PILL_IC[k])) : ''}${t}</span>`;
 const bar = (r, k = '') => raw(`<span class="bar ${k}"><i style="--w:${Math.max(0, Math.min(100, Math.round(r * 100)))}%"></i></span>`);
 const btn = (label, act, data = {}, cls = 'btn sm', disabled = false, ic = '') =>
   raw(`<button class="${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${String(v).replace(/"/g, '&quot;')}"`).join(' ')} ${disabled ? 'disabled' : ''}>${ic ? icon(ic) : ''}${String(html`${label}`)}</button>`);
 const head = (title, sub) => html`<div class="app-head"><h3>${title}</h3>${sub ? html`<p>${sub}</p>` : ''}</div>`;
 const subtabs = (app, tabs) => html`<div class="subtabs" role="tablist">${tabs.map(([k, n, c]) => html`<button role="tab" class="${OS.sub[app] === k ? 'on' : ''}" data-act="sub" data-app="${app}" data-sub="${k}">${n}${c ? html`<i>${c}</i>` : ''}</button>`)}</div>`;
-const empty = t => html`<p class="empty">${t}</p>`;
+/** Empty state: what is missing and when it will come. done = the work is finished (a calm tick, not an empty box). */
+const empty = (t, ic = 'inbox', done = false) => html`<div class="empty ${done ? 'done' : ''}">${raw(icon(done ? 'check' : ic))}<span>${t}</span></div>`;
+/**
+ * A banner that says why something is off and, when there is one, the button that fixes it.
+ * @param {string} kind @param {string} ic @param {string} lead @param {any} text @param {any} [fix]
+ */
+const banner = (kind, ic, lead, text, fix = '') => html`<div class="banner ${kind}" role="status">${raw(icon(ic))}<span><b>${lead}</b> ${text}</span>${fix}</div>`;
+const fixIT = () => (OS.app === 'itsm' ? '' : btn('Open IT service', 'app', { app: 'itsm' }, 'btn sm', false, 'ticket'));
 const PRIO_K = { 1: 'crit', 2: 'warn', 3: 'info', 4: 'mute' };
 const WO_K = { Emergency: 'crit', High: 'warn', Medium: 'info', Low: 'mute' };
 const locate = key => btn('Locate', 'locate', { key }, 'btn sm ghost', false, 'locate');
@@ -149,7 +176,7 @@ const locate = key => btn('Locate', 'locate', { key }, 'btn sm ghost', false, 'l
 const chartWidth = () => Math.max(260, Math.min(760, (el.main?.clientWidth || 600) - 64));
 /** Posting in Ledger and Finance needs the back-office PC (the handheld is read-only there). */
 const canPost = () => OS.source === 'pc' && online();
-export const ui = { pill, bar, btn, head, subtabs, empty, locate, online, canPost, chartWidth, render: f => render(f) };
+export const ui = { pill, bar, btn, head, subtabs, empty, banner, fixIT, locate, online, canPost, chartWidth, render: f => render(f) };
 
 export function slaText(t) {
   if (t.status === 'resolved') return t.resolvedAt <= t.due ? 'Met' : 'Missed';
@@ -181,7 +208,7 @@ const APP_RENDER = {
       </div>
       <div class="card">
         <h4>Needs attention <small>${att.length}</small></h4>
-        ${att.length ? html`<ul class="att">${att.map(x => html`<li class="${x.k}">${raw(icon(x.ic))}<span>${x.text}</span>${btn('Go', 'go', { key: x.key }, 'btn sm')}</li>`)}</ul>` : empty('Nothing urgent. Walk the floor, restock, or do preventive maintenance.')}
+        ${att.length ? html`<ul class="att">${att.map(x => html`<li class="${x.k}">${raw(icon(x.ic))}<span>${x.text}</span>${btn('Go', 'go', { key: x.key }, 'btn sm')}</li>`)}</ul>` : empty('Nothing urgent. Walk the floor, restock, or do preventive maintenance.', 'check', true)}
       </div>
       <div class="card">
         <h4>Recent alerts</h4>
@@ -257,14 +284,25 @@ const APP_RENDER = {
     const next = nextTruck();
     const hold = !!G.fin?.creditHold;
     const qs = quotes(po.sku, po.cases, next?.t ?? null);
-    const usable = qs.filter(q => q.eta != null && !(q.sup === 'std' && hold));
+    const off = q => q.eta == null || (q.sup === 'std' && hold);
+    const usable = qs.filter(q => !off(q));
     const best = usable.length ? usable.reduce((x, y) => (y.total < x.total ? y : x)) : null;
     const sel = qs.find(q => q.sup === po.supplier) ?? qs[0];
+    const s = SUPPLIERS[sel.sup];
     const cost = sel.total / 100;
     const limit = approvalLimit();
+    const lim = `$${limit.toLocaleString('en-US')}`;
     const f = forecastFor(po.sku);
-    const blocked = !online() || cost > left || (po.supplier === 'std' && (!next || hold));
-    const why = !online() ? 'No network' : cost > left ? 'Over today’s budget' : po.supplier === 'std' && hold ? 'Credit hold' : po.supplier === 'std' && !next ? 'No more trucks today' : cost > limit ? `Over your $${limit.toLocaleString('en-US')} limit: Dana approves` : 'Within your approval limit';
+    const net = online();
+    const blocked = !net || cost > left || off(sel);
+    const when = sel.eta == null ? '' : sel.sup === 'std' ? `on the ${fmtTime(sel.eta)} truck` : `in about ${s.lead} minutes`;
+    // the footer says what pressing the button will do, or exactly why it cannot
+    const [fic, fk, ftext] = !net ? ['wifioff', 'bad', 'No network. Raise it when the handheld is back online, or from the office PC.']
+      : sel.sup === 'std' && hold ? ['lock', 'bad', `${s.name} has the store on credit hold. Choose another supplier, or pay the overdue invoice first.`]
+      : sel.eta == null ? ['alert', 'bad', 'No more Plorm Distribution trucks today. Choose Harbor Wholesale or QuickShip.']
+      : cost > left ? ['alert', 'bad', `${money(cost - left)} over today’s budget. Order fewer cases, or a cheaper quote.`]
+      : cost > limit ? ['person', 'warn', `Over your ${lim} limit: Dana approves it first, usually within 20 minutes. Then it goes to ${s.name}, ${when}.`]
+      : ['check', 'ok', `Within your ${lim} limit: it goes straight to ${s.name}, ${when}.`];
     const POST = { approval: ['Waiting for Dana', 'info'], rejected: ['Rejected', 'crit'], ordered: ['Ordered', 'info'], arrived: ['At dock', 'warn'], received: ['Received', 'ok'] };
     const score = Object.keys(SUPPLIERS).map(k => {
       const mine = G.proc.pos.filter(o => o.supplier === k && o.status !== 'rejected' && o.status !== 'approval');
@@ -272,37 +310,40 @@ const APP_RENDER = {
       const lines = came.flatMap(o => o.lines);
       return { k, s: SUPPLIERS[k], n: mine.length, spend: mine.reduce((a, o) => a + (o.cost || 0), 0), lines: lines.length, short: lines.filter(l => l.actual < l.cases).length };
     });
+    const sug = f?.suggestCases ? Math.min(6, f.suggestCases) : 0;
     return html`
-      ${head('Purchasing', 'Request quotes, raise purchase orders and track deliveries')}
-      ${hold ? html`<div class="banner bad">${raw(icon('lock'))}<span>Plorm Distribution has the store on credit hold until the overdue invoice is paid (Finance → Pay run). Harbor Wholesale and QuickShip still deliver.</span></div>` : ''}
-      <div class="card">
-        <div class="budget"><span>Budget left</span><b>${money(left)}</b>${bar(left / G.proc.budget, left < 60 ? 'warn' : 'good')}</div>
-        <div class="form">
-          <label for="po-sku">Item</label>
-          <select id="po-sku" data-k="sku">${PRODUCTS.slice().sort((a, b) => G.inv[a.id].back - G.inv[b.id].back).map(x => html`<option value="${x.id}" ${x.id === po.sku ? 'selected' : ''}>${x.name} · back ${G.inv[x.id].back}</option>`)}</select>
-          <label>Cases <small>(${p.caseQty} per case)</small></label>
-          <div class="stepper">${btn('−', 'pocases', { d: -1 }, 'btn sm ghost')}<b>${po.cases}</b>${btn('+', 'pocases', { d: 1 }, 'btn sm ghost')}</div>
-          ${f ? html`<p class="small">Forecast to close: ${f.p50} sold in the middle case, ${f.p90} on a busy day. In stock and on order: ${f.stock}.${f.suggestCases ? html` Suggested: <b>${f.suggestCases} case${f.suggestCases > 1 ? 's' : ''}</b>.` : ' No order needed for today.'}</p>` : ''}
-          <label>Quotes <small>(live prices; tap a supplier to choose it)</small></label>
-          <div class="scroll"><table class="tbl quotes">
-            <thead><tr><th>Supplier</th><th class="num">Unit</th><th class="num">Freight</th><th>Arrives</th><th class="num">Total</th></tr></thead>
-            <tbody>${qs.map(q => { const s = SUPPLIERS[q.sup]; const off = q.eta == null || (q.sup === 'std' && hold); return html`<tr class="${po.supplier === q.sup ? 'sel' : ''} ${off ? 'off' : ''}">
-              <td><button class="rowbtn" data-act="posup" data-s="${q.sup}" aria-pressed="${po.supplier === q.sup}"><b>${s.name}</b><small>${s.terms} · ${Math.round((SHORT_CHANCE[q.sup] ?? 0) * 100)}% of lines arrive short${s.card ? ' · paid by card' : ''}</small></button></td>
-              <td class="num">${money(q.unit / 100)}</td><td class="num">${q.freight ? money(q.freight / 100) : '—'}</td>
-              <td>${q.sup === 'std' && hold ? 'On hold' : q.note}</td>
-              <td class="num"><b>${money(q.total / 100)}</b>${best && best.sup === q.sup ? html`<br>${pill('Best price', 'ok')}` : ''}</td></tr>`; })}</tbody>
-          </table></div>
-          <div class="row-end"><span class="cost">Total <b>${money(cost)}</b> · ${why}</span>${btn('Submit PO', 'posubmit', {}, 'btn primary', blocked)}</div>
-        </div>
+      <div class="app-head split"><div><h3>Purchasing</h3><p>Ask three suppliers, then raise the order.</p></div>
+        <div class="budget"><span>Budget left</span><b>${money(left)}</b>${bar(left / G.proc.budget, left < 60 ? 'warn' : 'good')}</div></div>
+      ${hold ? banner('bad', 'lock', 'Credit hold.', 'Plorm Distribution will not deliver until the overdue invoice is paid. Harbor Wholesale and QuickShip still deliver.', btn('Open Payments', 'app', { app: 'fin', sub: 'pay' }, 'btn sm', false, 'bank')) : ''}
+      <div class="po-row">
+        <label class="fld"><span>Item</span>
+          <select id="po-sku" data-k="sku">${PRODUCTS.slice().sort((a, b) => G.inv[a.id].back - G.inv[b.id].back).map(x => html`<option value="${x.id}" ${x.id === po.sku ? 'selected' : ''}>${x.name} · ${G.inv[x.id].back} in the back</option>`)}</select></label>
+        <div class="fld"><span id="po-cases-l">Cases <small>(${p.caseQty} per case)</small></span>
+          <div class="stepper" role="group" aria-labelledby="po-cases-l">
+            <button type="button" class="btn" data-act="pocases" data-d="-1" aria-label="One case fewer" ${po.cases <= 1 ? 'disabled' : ''}>−</button>
+            <output aria-live="polite">${po.cases}</output>
+            <button type="button" class="btn" data-act="pocases" data-d="1" aria-label="One case more" ${po.cases >= 6 ? 'disabled' : ''}>+</button>
+          </div></div>
       </div>
+      ${f ? html`<div class="note info">${raw(icon('chart'))}<span>To closing: ${f.p50} sold in the middle case, ${f.p90} on a busy day. In stock and on order: ${f.stock}. ${sug ? html`<b>Suggested: ${sug} case${sug > 1 ? 's' : ''}</b>${sug === po.cases ? ', set above.' : '.'}` : 'No order needed for today.'}</span>${sug && sug !== po.cases ? btn(`Use ${sug}`, 'invorder', { sku: po.sku, n: sug }, 'btn sm') : ''}</div>` : ''}
+      <div class="qhead"><h4 id="po-q">Quotes for ${p.caseQty * po.cases} units</h4><span class="small">Live prices. Pick one.</span></div>
+      <div class="qcards" role="radiogroup" aria-labelledby="po-q">${qs.map((q, i) => {
+        const sq = SUPPLIERS[q.sup], on = po.supplier === q.sup, no = off(q);
+        const meta = [no && q.sup === 'std' && hold ? 'On credit hold' : q.note, sq.terms, `${Math.round((SHORT_CHANCE[q.sup] ?? 0) * 100)}% of lines short`].join(' · ');
+        return html`<button type="button" role="radio" aria-checked="${on ? 'true' : 'false'}" tabindex="${on || (!qs.some(x => x.sup === po.supplier) && i === 0) ? 0 : -1}" class="qcard ${on ? 'on' : ''} ${no ? 'off' : ''}" data-act="posup" data-s="${q.sup}">
+          <span class="qc-radio" aria-hidden="true"></span>
+          <span class="qc-main"><b>${sq.name}</b><small>${meta}</small></span>
+          <span class="qc-price"><b>${money(q.total / 100)}</b><small>${money(q.unit / 100)}/unit${q.freight ? ` + ${money(q.freight / 100)} freight` : ''}</small>${best && best.sup === q.sup ? pill('Best price', 'ok') : ''}</span>
+        </button>`; })}</div>
+      <div class="po-foot ${fk}">${raw(icon(fic))}<span>${ftext}</span>${btn(`Raise PO · ${money(cost)}`, 'posubmit', {}, 'btn primary', blocked)}</div>
       <div class="card">
-        <h4>Purchase orders</h4>
+        <h4>Purchase orders today <small>${G.proc.pos.length}</small></h4>
         ${G.proc.pos.length ? html`<ul class="polist">${G.proc.pos.slice().reverse().map(o => html`<li>
           <b>${o.id}</b>${pill(...(POST[o.status] ?? [o.status, 'mute']))}
           <span>${o.lines.map(l => `${l.cases}× ${P[l.sku].name}`).join(', ')}</span>
           <small>${o.note || SUPPLIERS[o.supplier].name}${o.status === 'approval' ? ' · Dana usually answers within 20 minutes' : ''}${o.eta && o.status === 'ordered' ? ` · due ${fmtTime(o.eta)}` : ''}${o.cost ? ` · ${money(o.cost)}` : ''}</small>
-          ${o.status === 'arrived' ? locate('dock') : ''}</li>`)}</ul>` : empty('No purchase orders yet.')}
-        <p class="tip">Plorm Distribution comes on the scheduled trucks (${TRUCKS.map(fmtTime).join(' and ')}); orders must be in 30 minutes before. Your approval limit is $${limit.toLocaleString('en-US')}; above it, Dana decides.</p>
+          ${o.status === 'arrived' ? locate('dock') : ''}</li>`)}</ul>` : empty('No purchase orders yet. Quotes above are live, so check them before you order.')}
+        <p class="tip">Plorm Distribution comes on the scheduled trucks (${TRUCKS.map(fmtTime).join(' and ')}); orders must be in 30 minutes before. Your approval limit is ${lim}; above it, Dana decides.</p>
       </div>
       <div class="card">
         <h4>Supplier scorecard, today</h4>
@@ -318,7 +359,7 @@ const APP_RENDER = {
     const wos = activeWOs();
     const done = G.cmms.wos.filter(w => w.status === 'done');
     const body = {
-      wo: () => html`${wos.length ? wos.map(woCard) : empty('No open work orders. Good time for preventive maintenance.')}
+      wo: () => html`${wos.length ? wos.map(woCard) : empty('No open work orders. A good time for preventive maintenance.', 'check', true)}
         ${done.length ? html`<h4 class="sep">Closed today</h4>${done.map(w => html`<div class="mini">${w.id} · ${A[w.asset].name} · ${w.title} · ${fmtTime(w.doneAt)}</div>`)}` : ''}`,
       assets: () => html`<div class="scroll"><table class="tbl">
         <thead><tr><th>Asset</th><th>Status</th><th>Health</th><th class="num">Reading</th><th></th></tr></thead>
@@ -361,7 +402,7 @@ const APP_RENDER = {
             <b>${t.id}</b><span>${t.title}</span>
             <small>${t.ci || t.kind} · ${t.status} · ${slaText(t)}</small>
             ${bar(Math.max(0, (t.due - G.t) / SLA[t.truePriority]), t.breached ? 'bad' : (t.due - G.t) / SLA[t.truePriority] < 0.3 ? 'warn' : 'good')}
-          </button></li>`)}</ul>` : empty('Queue is empty. Nice.')}
+          </button></li>`)}</ul>` : empty('The queue is empty. New tickets land here when something breaks.', 'check', true)}
           ${closed.length ? html`<h4 class="sep">Resolved today</h4>${closed.map(t => html`<div class="mini">${t.id} · ${t.title} · ${slaText(t)}</div>`)}` : ''}`;
       },
       kb: () => {
@@ -523,6 +564,20 @@ function attention() {
 }
 
 // --------------------------------------------------------------- events
+// Arrow keys move between the options of a radio group (supplier quotes, invoice decisions); Tab leaves the group.
+// Stopping the event here keeps the arrows from walking the player and closing PlormOS.
+const ARROWS = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+function onRadioKey(e) {
+  const r = e.target.closest?.('[role="radio"]');
+  if (!r || !ARROWS[e.key]) return;
+  const all = [...r.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]:not(:disabled)')];
+  const n = all[(all.indexOf(r) + ARROWS[e.key] + all.length) % all.length];
+  e.preventDefault();
+  e.stopPropagation();
+  n.focus();
+  n.click();
+}
+
 function onInput(e) {
   const t = e.target;
   if (t.dataset.k?.includes(':')) {
@@ -541,7 +596,7 @@ function onClick(e) {
   const d = b.dataset;
   sfx('click');
   switch (d.act) {
-    case 'app': OS.app = d.app; el.main.scrollTop = 0; if (d.app === 'itsm') OS.sel.itsm = null; if (d.app === 'mail') OS.sel.mail = null; break;
+    case 'app': OS.app = d.app; if (d.sub) OS.sub[d.app] = d.sub; el.main.scrollTop = 0; if (d.app === 'itsm') OS.sel.itsm = null; if (d.app === 'mail') OS.sel.mail = null; break;
     case 'sub': OS.sub[d.app] = d.sub; OS.sel.itsm = null; el.main.scrollTop = 0; break;
     case 'locate': emit('locate', d.key); return;
     case 'go':

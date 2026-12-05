@@ -30,8 +30,9 @@ This document is the design. The table says what the build contains today.
 | Markets: commodity indices, PlormEx stock exchange, personal wallet, ESPP, value at risk, insider-trading rule | Built and tested |
 | Day 2 back-office onboarding, v2 review categories, ticker board and cash-office safe in 3D | Built and tested |
 | Sound for the ticker board, the safe and the close stamp | Built, not checked by ear |
+| Interface upgrade: one design system on every screen (HUD, world tags, PlormOS, station screens, cash-up, review) for desktop, phone landscape and phone portrait | Built and checked in a headless browser at 1440×900, 844×390 and 390×844 |
 
-"Tested" means unit tests (`bun test`: 43 tests covering the ledger, matching, the cash-up, bank items, the close, the wallet and the compute engines) and scripted play-throughs of full shifts in a headless browser.
+"Tested" means unit tests (`bun test`: 44 tests covering the ledger, matching, the cash-up, bank items, the close, the wallet and its pricing, and the compute engines) and scripted play-throughs of full shifts in a headless browser.
 
 ---
 
@@ -204,6 +205,8 @@ Suppliers invoice 20 to 60 game minutes after a receipt; a few invoices from ear
 | Same supplier, same amount, same or suffixed invoice number | **Reject duplicate** | Nothing |
 | Bank details changed by mail from a look-alike domain | **Report fraud** | Nothing; the real supplier confirms by phone. Approving it sends the next payment to the fraudster (fraud loss) |
 
+The inbox lists each invoice with its worst flag in words (*Bank details changed*, *Same as an earlier invoice*, *Quantity differs*, *Price differs from the PO*, *Lines agree*). Deciding is two steps: pick an action, read the line under the choices that says exactly what it will post (for example *Short-pay approves $51.72 for what arrived and asks Plorm Distribution for a $11.76 credit note*), then press **Post decision**. Nothing posts on the pick alone.
+
 Every invoice has one correct action; matching accuracy feeds the Accounting score. Approved invoices join the payment run.
 
 ### 5.4 Cash-up
@@ -211,9 +214,9 @@ Every invoice has one correct action; matching accuracy feeds the Accounting sco
 After 17:00, once the last shopper has left (a sale after the count would put it out), use the Lane 1 register to open the **cash-up counter**. It is a **blind count**:
 
 1. The drawer is laid out as one pile per denomination, $20 notes down to 1¢ coins, in bundles of ten plus loose pieces. The expected total is hidden.
-2. The player types the number of pieces in each pile. The counter adds up the count as they go. **Post the count** unlocks when every pile has a number and the total covers the float.
+2. The player types the number of pieces in each pile, or uses the − / + steppers. The counter adds up the count as they go and shows *N of M piles counted*. **Post the count** unlocks when every pile has a number and the total covers the float; until then it stays visibly off and the reason sits beside it (*Count every pile to post: 2 left*, *Less than the $150 float: count again*).
 3. Posting reveals the expected cash (the $150 float + cash sales − refunds) and the difference. Anything over or short goes to *Cash over and short* (6400).
-4. The $150 float stays in the drawer for tomorrow. The rest goes into a **deposit bag**, which the player carries to the **safe** in the office (the guide and a tag point the way).
+4. The $150 float stays in the drawer for tomorrow. The rest goes into a **deposit bag**, which the player carries to the **safe** in the office. The result panel ends with the next step and a **Take me to the safe** button; the guide and a tag point the way too.
 
 Two kinds of difference are scored apart. A **miscount** (the player's count differs from what is really in the drawer) costs Accounting score. A **real difference** (wrong change given during the day) shows up correctly in 6400 and is already scored under Checkout. If the player clocks out without cashing up or closing, Omar does it for them, and each costs Accounting score.
 
@@ -304,7 +307,7 @@ The **PLX-8** index is the equal-weighted average. Prices come from an agent-bas
 - **Savings.** A new career starts with **$300** in the wallet.
 - **Net pay** (gross − 15% withholding − ESPP) lands in your wallet at each review.
 - **ESPP:** enrol in **Markets → My wallet** (the ticker board in the break room opens it); 10% of gross pay buys PLRM at a 15% discount to the closing price, in fractional shares.
-- **Trading:** market orders during market hours. You buy at the ask and sell at the bid (0.1% either side of the price), with a $1 commission per trade. Long only: no short selling, no buying on credit.
+- **Trading:** market orders during market hours. You buy at the ask and sell at the bid (0.1% either side of the price), with a $1 commission per trade. Long only: no short selling, no buying on credit. The quote is rounded to the cent before it is shown, and the trade is charged at exactly that quote, so the total on the **Buy** and **Sell** buttons is what moves in the wallet.
 - **Insider trading is a firing offence.** From Day 3, Dana sometimes mails confidential news (an acquisition, a lost contract) with an announcement time. Trading an affected stock between that mail and the announcement is a **compliance violation**: Compliance reverses the trade at once, fines you 10% of its value (at least $100, at most what is in your wallet), Dana mails you, and the Compliance score drops hard.
 - **Risk:** Markets → My wallet runs a one-day value at risk (95%) on your holdings by Monte Carlo (section 9).
 - Net worth (wallet + holdings) is tracked across the career and charted in My wallet.
@@ -430,26 +433,46 @@ Saved in local storage: day, XP, history (score, grade, pay, sales, net result),
 
 ## 14. Interface
 
-**HUD.** Clock price tag with pause / play / 2×, guide card, Sales / CSAT / Energy chips, PlormOS button, toasts. **v2:** a PLX-8 chip beside the others while markets are open, with the index and its change on the day (▲ / ▼ and a sign, not colour alone).
+One design system runs through every screen. The interactive mock-ups are on the design canvas (*ShopPlorm Shift: UI/UX design*); this section is the rulebook.
 
-**PlormOS** (handheld, or the office PC) has twelve apps: Home, Mail, Inventory, Purchasing, Maintenance, IT service, Customers, People, Performance, and (v2) **Ledger** (AP inbox with the three-way match, journal, trial balance, P&L, balance sheet, close), **Finance** (bank reconciliation, payment run, cash forecast, budget, price protection) and **Markets** (commodities, PlormEx, my wallet, compute). Posting in Ledger and Finance needs the office PC and the office network; the handheld shows them read-only with a button that locates the PC.
+**Rules.**
 
-**Inventory (v2)** filters by *low*, *out* and *sell-out risk*, and shows per item: shelf, backroom (with cases due), units to closing (middle case to busy day) and the chance of selling out, with *Order N* for the suggested cases.
+- **One action colour.** Primary buttons are action red `#db3517` with white text (5.0:1). The logo tomato `#ff4b2b` is never used behind small white text. One primary button per screen or step, labelled with what it does and, where money moves, how much (*Raise PO · $19.68*, *Post decision*, *Buy · $42.92*).
+- **Never colour alone.** Every status carries an icon and a word as well as a colour: pills (*Ordered*, *Overdue*, *Best price*), tags, flags in the AP inbox, the CSAT chip, chart arrows.
+- **Targets.** Buttons, steppers, tabs, toggles and rail items are at least 44 px; HUD buttons 48 px; touch Use 76 px. Text is at least 13 px.
+- **Focus.** A 3 px ring: blue on light surfaces, yellow on dark ones, ink inside the yellow clock tag. Live screens keep focus while they refresh. Arrow keys move through choice groups (quote cards, AP decisions) without walking the player.
+- **Screen states.** Every screen has five: *Normal*; *Read-only* (handheld for Ledger and Finance, with **Locate PC**); *Blocked* (a banner that names the cause and the fix, such as *Offline* with **Open IT service**, or a credit hold with **Open Payments**); *Empty* (a dashed box that says what will arrive and when); *Done* (green, with a tick).
+- **Say what will happen.** Before anything posts or orders, a footer says what the press will do (*Within your $150 limit: it goes straight to Plorm Distribution on the 14:30 truck*; *Over your limit: Dana approves it*). A blocked button stays visible and the reason sits beside it.
 
-**Station screens:** v1 screens plus the cash-up counter. The safe is a single press: it locks the deposit bag away.
+**HUD.** Top left: the clock as a yellow price tag (time, day and level, a status line in words: *On shift*, *Not clocked in*, *Late! Clock in*, *Paused*, *¼ speed while reading*) with pause / play / 2× buttons; under it the guide card (*Next*, *Step 2 of 12* with a bar, the step, **Show me** or **Open PlormOS**, *Hide tips*). Top right: Sales, CSAT, Energy and, while markets are open, PLX-8 chips; the PlormOS button with its unread badge; sound and pause. Bottom left: toasts, at most three, newest at the bottom and outlined, older ones faded; each can carry **Read** or **Show me**. Bottom centre: the prompt (*E Clock in*).
+
+**World tags.** A tag has a shape (a label with a pointer), an icon and words: *Lane 1 · shopper waiting*, *F-01 · compressor relay failure*, *Dock · delivery to receive*, *Spill · mop it up*. Colour gives urgency and the screen reader hears it as a word: red *Urgent*, yellow *Needs you*, blue *To do*, green *Next*. When the spot is off screen (or under the HUD), important tags pin to the screen edge as white tabs rounded on the side they point to, with an arrow that turns towards the spot; they slide along the edge to stay clear of the HUD, the toasts and each other. Clicking any tag walks you there.
+
+**PlormOS** (handheld, or the office PC) has twelve apps on a rail grouped by place: Home; **Floor** (Mail, Inventory, Purchasing, Maintenance, IT service, Customers); **Office** (Ledger, Finance, Markets); **You** (People, Performance). Badges count what is new; a red badge means an urgent fault or ticket. The handheld docks on the right of the store view; at the office PC it fills the window. Posting in Ledger and Finance needs the office PC and the office network; the handheld shows them read-only with **Locate PC**.
+
+- **Purchasing:** pick the item and cases (stepper), read the forecast (*Use N*), then choose one of three **quote cards** (supplier, delivery, terms, chance of short lines, total, per unit and freight, *Best price*). The footer says who approves it and when it arrives, then **Raise PO · $X**.
+- **Ledger → AP inbox:** a list with flags in words, then the three-way match, then the decision (section 5.3).
+- **Markets:** a green-on-black LED ticker with a pause button (it stands still with reduced motion), the PlormEx table, and a trade panel with a shares stepper and totals on the buttons (section 7.3).
+- **Inventory (v2)** filters by *low*, *out* and *sell-out risk*, and shows per item: shelf, backroom (with cases due), units to closing (middle case to busy day) and the chance of selling out, with *Order N* for the suggested cases.
+
+**Station screens:** v1 screens plus the cash-up counter: one row per denomination with the pile, a stepper and the value, a footer with *N of M piles counted*, the total and **Post the count**, then a result panel that ends with the next step (section 5.4). The safe is a single press: it locks the deposit bag away.
+
+**Review receipt:** the grade stamp in its own row, performance bars, Dana's remark, one *Work on* tip for the weakest area, objectives (*2 of 3*), the shift log folded under a summary, the store P&L, the pay slip and an XP box with a progress bar to the next level. **Start Day N** is the primary button.
+
+**Phones.** Landscape (and any screen under 500 px tall): a compact clock tag with one pause / play button, the guide as one line (*Next: …*) with an icon button, Sales and CSAT chips, an icon-only PlormOS button, the joystick bottom left, **Use** bottom right with the prompt as a label above it, and only the newest toast. PlormOS goes full screen. Portrait: the app rail turns into a row along the top that scrolls sideways and keeps the open app in view.
 
 **Charts** (price lines, net worth, the cash forecast, costs by account) are drawn at real pixel size in one accent colour on a light grid, with a hover crosshair and tooltip. Line charts label their latest value and the cash forecast its lowest day; only the short ranked list of costs carries a value on every bar, where it reads like a table. Each chart has a table view with the same numbers. Colour is never the only signal: arrows and signs show up and down, and cash-forecast days below the $2,000 buffer are red **and** marked *Below*.
 
 **Controls** (unchanged): WASD / arrows or click to walk, E or Space to use, Tab for PlormOS, Q / R / right-drag / wheel for the camera, P and F for time, Esc to close. Touch: joystick, Use, PlormOS button, drag and pinch.
 
-**Accessibility:** text at least 13 px, 44 px main buttons, visible focus, focus kept while live screens refresh, reduced motion honoured, time slows while reading.
+**Accessibility:** text at least 13 px, 44 px targets, visible focus, focus kept while live screens refresh, arrow keys in choice groups, blocked buttons that stay focusable and announce why, severity spoken on tags, reduced motion honoured (the ticker stops, nothing slides), time slows while reading.
 
 ---
 
 ## 15. Art and audio
 
 - **Look:** clean low-poly geometry with soft shadows, a bright tiled floor, colour coding by department. The ticker board is an emissive LED wall.
-- **Palette:** tomato `#ff4b2b`, price-tag yellow `#ffd60a`, ink `#17171c`, shop-floor metal `#e9e6e0`, green `#3ddc84` good / up, red `#ff2d2d` critical / down, amber `#ffb020` warnings.
+- **Palette:** tomato `#ff4b2b` (logo and large shapes), action red `#db3517` (primary buttons, white text), price-tag yellow `#ffd60a`, ink `#17171c`, shop-floor metal `#e9e6e0`, paper `#fbfaf6`. Status pairs a bright fill for shapes with a dark ink for text: good `#3ddc84` / `#0f6b3a`, critical `#ff2d2d` / `#b3120f`, warning `#ffb020` / `#7a4d00`, info `#3d8bff` / `#1b4fb8`.
 - **Type:** Archivo for UI and headlines, IBM Plex Mono for numbers, codes, tickers, ledgers and the receipt.
 - **Metaphors:** price tag (clock), rugged handheld (PlormOS), thermal receipt and rubber stamp (review), ledger paper with ruled columns (Ledger), green-on-black LED ticker (Markets).
 - **Audio:** procedural WebAudio; v2 adds a stock-ticker blip, the safe's door clunk and a ledger "stamp" on close.

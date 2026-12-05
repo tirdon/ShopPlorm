@@ -15,7 +15,7 @@ import { workedHours, wage } from '../../systems/hr.js';
 import { fmt, fmtAcct } from '../../fin/money.ts';
 import { hbars, tableView } from '../viz.ts';
 
-const st: { sel: string | null; src: Source | 'all' } = { sel: null, src: 'all' };
+const st: { sel: string | null; src: Source | 'all'; pick: Record<string, ApAction> } = { sel: null, src: 'all', pick: {} };
 const ACTIONS: [ApAction, string][] = [
   ['approve', 'Everything agrees, or the difference is allowed'],
   ['fixgrn', 'The receipt counted more than arrived: correct it'],
@@ -31,8 +31,46 @@ const STATUS: Record<Invoice['status'], [string, string]> = {
 /** Why posting is off: on the handheld (go to the PC), or at the PC with no network (the OS banner says so, plus how to fix it). */
 const readOnly = () => (ui.canPost() ? ''
   : OS.source === 'pc'
-    ? html`<div class="banner bad">${raw(icon('wifi'))}<span>Posting needs the network. Fix the office network in IT service, then post here.</span></div>`
-    : html`<div class="banner info">${raw(icon('lock'))}<span>Read-only on the handheld. Post at the back-office PC in the office.</span>${ui.locate('pc')}</div>`);
+    ? ui.banner('bad', 'wifioff', 'Posting is off.', 'It needs the office network. Fix it in IT service, then post here.', ui.fixIT())
+    : ui.banner('info', 'lock', 'Read-only on the handheld.', 'Post at the back-office PC in the office.', ui.btn('Locate PC', 'locate', { key: 'pc' }, 'btn sm', false, 'locate')));
+
+/** What the checks show at a glance, for the inbox list. It names what differs, never what to do about it. */
+function flagOf(inv: Invoice): [string, string, string] {
+  if (inv.bankChange) return ['crit', 'alert', 'Bank details changed'];
+  if (inv.dupOf) return ['warn', 'alert', 'Same as an earlier invoice'];
+  const q = inv.lines.some(l => l.qty !== l.grnQty), p = inv.lines.some(l => Math.abs(l.unit / l.poUnit - 1) > 0.0005);
+  if (q && p) return ['warn', 'alert', 'Quantity and price differ'];
+  if (q) return ['warn', 'alert', 'Quantity differs'];
+  if (p) return ['warn', 'alert', 'Price differs from the PO'];
+  return ['ok', 'check', 'Lines agree'];
+}
+
+const dueText = (inv: Invoice) => (inv.dueIn < 0 ? `${-inv.dueIn} days ago` : inv.dueIn === 0 ? 'today' : `in ${inv.dueIn} days`);
+
+/** What a decision will post, said before the player commits to it. */
+function effect(inv: Invoice, a: ApAction): string {
+  const name = supplierName(inv.sup);
+  const arrived = inv.lines.reduce((x, l) => x + Math.min(l.qty, l.grnQty) * l.unit, 0) + inv.freight;
+  switch (a) {
+    case 'approve': return `Approve posts ${fmt(inv.total)} to accounts payable, due ${dueText(inv)}${inv.bankChange ? `, paid to the new account ${inv.bankChange.acct}` : ''}.`;
+    case 'fixgrn': return `Correct the receipt lowers the dock count to what was billed, takes the difference off the stock record, then approves ${fmt(inv.total)}.`;
+    case 'shortpay': return `Short-pay approves ${fmt(arrived)} for what arrived${inv.total > arrived ? ` and asks ${name} for a ${fmt(inv.total - arrived)} credit note` : ''}.`;
+    case 'dispute': return `Dispute price holds the invoice and asks ${name} for a credit note at the PO price. Nothing posts yet.`;
+    case 'reject': return `Reject sends the invoice back to ${name} as a duplicate. Nothing posts.`;
+    case 'fraud': return `Report fraud holds the invoice and asks Omar in Finance to call ${name} on the number on file. Nothing is paid.`;
+  }
+  return '';
+}
+
+function decisionBox(inv: Invoice) {
+  const pick = st.pick[inv.id] ?? null;
+  const can = ui.canPost();
+  return html`<div class="decide">
+    <h4 id="ap-choose">What do you do with it?</h4>
+    <div class="choices" role="radiogroup" aria-labelledby="ap-choose">${ACTIONS.map(([a, d], i) => html`<button type="button" role="radio" aria-checked="${pick === a ? 'true' : 'false'}" tabindex="${pick === a || (!pick && i === 0) ? 0 : -1}" class="choice ${pick === a ? 'on' : ''} ${a === 'fraud' ? 'danger' : ''}" data-act="ledger:pick" data-a="${a}" data-id="${inv.id}"><span class="qc-radio" aria-hidden="true"></span><span><b>${ACTION_LABEL[a]}</b><small>${d}</small></span></button>`)}</div>
+    <div class="po-foot ${pick ? 'info' : ''}">${raw(icon(pick ? 'book' : 'info'))}<span>${pick ? effect(inv, pick) : 'Choose what to do. Nothing posts until you press Post decision.'}</span>${ui.btn('Post decision', 'ledger:decide', { id: inv.id }, 'btn primary', !pick || !can)}</div>
+  </div>`;
+}
 
 // ------------------------------------------------------------------ AP inbox and the three-way match
 function apTab() {
@@ -48,8 +86,10 @@ function apTab() {
   const accrued = balance(G.gl, 2000) - rest.filter(i => i.status === 'approved').reduce((s, i) => s + i.payable, 0);
   return html`
     <div class="card"><h4>AP inbox <small>${list.length}</small></h4>
-      ${list.length ? html`<ul class="polist">${list.map(i => html`<li><button class="rowbtn" data-act="ledger:sel" data-id="${i.id}">
-        <b>${i.id}</b>${ui.pill('To check', 'warn')}<span>${supplierName(i.sup)} · ${i.ref}</span><small>${fmt(i.total)} · arrived ${fmtTime(i.arrived)}</small></button></li>`)}</ul>`
+      ${list.length ? html`<ul class="ivlist">${list.map(i => { const [k, ic, t] = flagOf(i); return html`<li><button type="button" data-act="ledger:sel" data-id="${i.id}">
+        <span class="iv-top"><b>${i.id}</b><time>${fmtTime(i.arrived)}</time></span>
+        <span class="iv-mid"><span>${supplierName(i.sup)} · ${i.ref}</span><b>${fmt(i.total)}</b></span>
+        <span class="iv-flag ${k}">${raw(icon(ic))}${t}</span></button></li>`; })}</ul>`
         : ui.empty('Nothing to check. Supplier invoices arrive 20 to 60 minutes after a delivery is received.')}
     </div>
     <div class="card"><h4>AP ageing</h4>
@@ -109,8 +149,8 @@ function invoiceDetail(inv: Invoice) {
       </dl>
       <ul class="checks">${checks.map(([k, t, d]) => html`<li class="${k}">${raw(icon(k === 'ok' ? 'check' : 'alert'))}<b>${t}</b><span>${d}</span></li>`)}</ul>
       <p class="tip">Contract prices (Plorm Distribution) allow ±2%. Spot prices (Harbor Wholesale) follow the market, so a rise no bigger than the market’s since the order is fine.</p>
-      ${inv.status === 'inbox' ? html`<div class="actions6">${ACTIONS.map(([a, d]) => html`<button class="btn ${a === 'fraud' ? 'danger' : a === 'approve' ? 'primary' : ''}" data-act="ledger:decide" data-a="${a}" data-id="${inv.id}" ${ui.canPost() ? '' : 'disabled'}><b>${ACTION_LABEL[a]}</b><small>${d}</small></button>`)}</div>`
-        : html`<p class="small">Decided: ${inv.decision ? ACTION_LABEL[inv.decision] : '—'}${inv.decidedAt != null ? ` at ${fmtTime(inv.decidedAt)}` : ''}.</p>`}
+      ${inv.status === 'inbox' ? decisionBox(inv)
+        : ui.banner('ok', 'check', 'Decided.', `${inv.decision ? ACTION_LABEL[inv.decision] : '—'}${inv.decidedAt != null ? ` at ${fmtTime(inv.decidedAt)}` : ''}.`)}
     </article>`;
 }
 
@@ -228,10 +268,13 @@ registerApp({
       case 'sel': st.sel = d.id ?? null; break;
       case 'back': st.sel = null; break;
       case 'src': st.src = d.s as Source | 'all'; break;
+      case 'pick': if (d.id && d.a) st.pick[d.id] = d.a as ApAction; break;
       case 'decide': {
         const inv = G.ap.invoices.find(i => i.id === d.id);
-        if (!inv || !ui.canPost()) return;
-        const r = decide(inv, d.a as ApAction);
+        const a = inv ? st.pick[inv.id] : undefined;
+        if (!inv || !a || !ui.canPost()) return;
+        const r = decide(inv, a);
+        delete st.pick[inv.id];
         toast(r.msg, r.ok ? 'ok' : 'warn');
         st.sel = null;
         break;

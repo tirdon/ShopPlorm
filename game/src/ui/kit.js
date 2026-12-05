@@ -2,7 +2,9 @@
 import { html, raw, esc } from '../core/util.js';
 import { icon } from './icons.js';
 
-export const pill = (t, k = '') => html`<span class="pill ${k}">${t}</span>`;
+// status pills carry an icon as well as a colour, so the state never rests on colour alone
+export const PILL_IC = { ok: 'check', crit: 'alert', warn: 'alert' };
+export const pill = (t, k = '') => html`<span class="pill ${k}">${PILL_IC[k] ? raw(icon(PILL_IC[k])) : ''}${t}</span>`;
 export const bar = (r, k = '') => raw(`<span class="bar ${k}"><i style="--w:${Math.max(0, Math.min(100, Math.round(r * 100)))}%"></i></span>`);
 export function btn(label, act, data = {}, cls = 'btn', disabled = false, ic = '') {
   const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');

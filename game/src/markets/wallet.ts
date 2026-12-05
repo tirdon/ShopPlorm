@@ -49,8 +49,9 @@ export function holdingsValue(w = wallet(), prices: number[] = G.mkt?.px ?? INST
 }
 export const netWorth = (w = wallet()) => (w ? w.cash + holdingsValue(w) : 0);
 
-/** Quoted prices for a market order: buyers pay the ask, sellers get the bid. */
-export const quote = (ticker: string) => ({ bid: px(ticker) * (1 - SPREAD), ask: px(ticker) * (1 + SPREAD) });
+/** Quoted prices for a market order, in whole cents: buyers pay the ask, sellers get the bid. These are the prices
+ *  the screen shows, so the Buy button's total is exactly what the trade charges. */
+export const quote = (ticker: string) => ({ bid: toCents(px(ticker) * (1 - SPREAD)) / 100, ask: toCents(px(ticker) * (1 + SPREAD)) / 100 });
 
 /** Is trading this ticker right now insider dealing? Only once the confidential mail has been sent, until the news is out. */
 export function insiderBlocked(ticker: string): boolean {

@@ -11,7 +11,7 @@ import { initFinance, postSale, postCashUp, drawerContents, closeDay, accounting
 import { reconcile, type StmtLine } from '../src/fin/bank.ts';
 import { decide, type Invoice } from '../src/fin/ap.ts';
 import { unitCost } from '../src/fin/purchase.ts';
-import { trade, paySlip, wallet, setEspp, COMMISSION } from '../src/markets/wallet.ts';
+import { trade, paySlip, wallet, setEspp, quote, COMMISSION } from '../src/markets/wallet.ts';
 
 type Any = Record<string, any>;
 const g = G as unknown as Any;
@@ -244,6 +244,25 @@ describe('wallet', () => {
     const roundTrip = cash0 - w.cash;
     expect(roundTrip).toBeGreaterThanOrEqual(2 * COMMISSION);
     expect(roundTrip).toBeLessThan(2 * COMMISSION + Math.round(2 * INSTRUMENTS[IDX.BEAN].start * 100 * 0.0025));
+  });
+
+  test('a trade charges exactly the quote on screen, in whole cents', () => {
+    const w = wallet()!;
+    w.cash = 5_000_000;
+    for (const p of [42.0437, 18.2251, 74.105, 3.3333]) {
+      g.mkt.px[IDX.BEAN] = p;
+      const q = quote('BEAN');
+      expect(Math.round(q.ask * 100) / 100).toBe(q.ask);
+      expect(Math.round(q.bid * 100) / 100).toBe(q.bid);
+      for (const n of [1, 7, 333]) {
+        const before = w.cash;
+        expect(trade('BEAN', 'buy', n).ok).toBe(true);
+        expect(before - w.cash).toBe(Math.round(q.ask * n * 100) + COMMISSION);
+        const mid = w.cash;
+        expect(trade('BEAN', 'sell', n).ok).toBe(true);
+        expect(w.cash - mid).toBe(Math.round(q.bid * n * 100) - COMMISSION);
+      }
+    }
   });
 
   test('no trading outside market hours, no short selling', () => {

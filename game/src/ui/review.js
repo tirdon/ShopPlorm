@@ -1,5 +1,5 @@
 // The end-of-shift review, printed as a thermal receipt with the grade stamped on it.
-import { G, CAREER } from '../core/state.js';
+import { G, CAREER, levelIndex } from '../core/state.js';
 import { STORE, LEVELS } from '../data/catalog.js';
 import { html, raw, money, fmtDate, gameDate, $ } from '../core/util.js';
 import { icon } from './icons.js';
@@ -41,23 +41,27 @@ export function initReview(handlers) {
 export function showReview(r, res, levelTitle) {
   const career = G.mode === 'career';
   const weakest = r.cats.slice().sort((a, b) => a.s - b.s)[0];
+  const met = r.objs.filter(o => o.done).length;
+  // the XP bar: progress from this level to the next, after today's XP
+  const nx = LEVELS[(career ? levelIndex() : 0) + 1];
+  const xpNow = CAREER.xp;
   el.innerHTML = String(html`<div class="rv-wrap">
     <article class="receipt" aria-labelledby="rv-title">
       <header class="rc-head">
-        <b class="rc-store">${STORE}</b>
+        <b class="rc-store" id="rv-title">${STORE}</b>
         <span>Store #0042 · Shift review</span>
         <span>${fmtDate(gameDate(G.day))}</span>
         <span>${career ? `Day ${G.day}` : 'Quick shift'} · ${levelTitle}</span>
       </header>
-      <div class="stamp grade-${r.grade}" role="img" aria-label="Grade ${r.grade}"><b>${r.grade}</b><small>${Math.round(r.total)}/100</small></div>
-      <h2 id="rv-title">Performance</h2>
-      <ul class="rc-cats">${r.cats.map(c => html`<li><span>${c.name}</span><i class="rc-bar"><i style="--w:${Math.round(c.s)}%"></i></i><b>${Math.round(c.s)}</b></li>`)}</ul>
-      <p class="rc-remark">“${REMARK[r.grade]}” <small>Dana, store manager</small></p>
-      <p class="rc-tip">Work on: ${weakest.name}. ${TIP[weakest.key]}</p>
-      <h3>Objectives</h3>
+      <div class="rc-stamp"><div class="stamp grade-${r.grade}" role="img" aria-label="Grade ${r.grade}, ${Math.round(r.total)} out of 100"><b>${r.grade}</b><small>${Math.round(r.total)}/100</small></div></div>
+      <h2 id="rv-perf">Performance</h2>
+      <ul class="rc-cats" aria-labelledby="rv-perf">${r.cats.map(c => html`<li><span>${c.name}</span><i class="rc-bar" aria-hidden="true"><i style="--w:${Math.round(c.s)}%"></i></i><b>${Math.round(c.s)}</b></li>`)}</ul>
+      <figure class="rc-remark"><blockquote>“${REMARK[r.grade]}”</blockquote><figcaption>Dana, store manager</figcaption></figure>
+      <div class="rc-tip">${raw(icon('alert'))}<b>Work on: ${weakest.name}</b><span>${TIP[weakest.key]}</span></div>
+      <h3 class="rc-h">Objectives <small>${met} of ${r.objs.length}</small></h3>
       <ul class="rc-obj">${r.objs.map(o => html`<li class="${o.done ? 'ok' : ''}">${raw(icon(o.done ? 'check' : 'x'))}<span>${o.text}</span><b>${o.label}</b></li>`)}</ul>
-      <h3>Shift log</h3>
-      <dl class="rc-lines">${r.lines.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
+      <details class="rc-log"><summary>Shift log · ${r.lines.length} lines${raw(icon('down'))}</summary>
+        <dl class="rc-lines">${r.lines.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></details>
       ${r.books ? html`<h3>Store P&amp;L today</h3>
       <dl class="rc-lines rc-pnl">
         <dt>Net sales</dt><dd>${fmt(r.books.pnl.netSales)}</dd>
@@ -77,15 +81,19 @@ export function showReview(r, res, levelTitle) {
         <dt class="tot">${career ? 'Net pay to your wallet' : 'Net pay'}</dt><dd class="tot">${fmt(r.slip.net)}</dd>
         ${career && r.worth != null ? html`<dt>Your net worth</dt><dd>${fmt(r.worth)}</dd>` : ''}
       </dl>
-      ${career ? html`<p class="rc-xp">+${r.xp} XP${res.levelUp ? html` · <b>Promoted to ${res.level.title}!</b> ${res.level.perkText}` : ''}</p>`
-        : html`<p class="rc-xp">Quick shifts do not count towards your career.</p>`}
+      ${career ? html`<div class="rc-xp">
+          <div class="xp-top"><b>+${r.xp} XP</b><span>${nx ? `${xpNow.toLocaleString('en-US')} / ${nx.xp.toLocaleString('en-US')}` : `${xpNow.toLocaleString('en-US')} XP`}</span></div>
+          ${nx ? html`<span class="xp-bar" role="progressbar" aria-label="Progress to ${nx.title}" aria-valuemin="0" aria-valuemax="${nx.xp}" aria-valuenow="${Math.min(nx.xp, xpNow)}"><i style="--w:${Math.round((Math.min(nx.xp, xpNow) / nx.xp) * 100)}%"></i></span>` : ''}
+          <span>${res.levelUp ? html`<b>Promoted to ${res.level.title}!</b> ${res.level.perkText}` : nx ? html`${(nx.xp - xpNow).toLocaleString('en-US')} XP to <b>${nx.title}</b>: ${nx.perkText}` : 'Top of the ladder. The store is yours.'}</span>
+        </div>`
+        : html`<p class="rc-xp quick">Quick shifts do not count towards your career.</p>`}
       <p class="rc-foot">Thank you for working at ${STORE}!</p>
       <div class="rc-barcode" aria-hidden="true"></div>
     </article>
     <div class="rv-actions">
       ${career ? html`<button type="button" class="btn primary big" data-rv="next">${raw(icon('play'))}<span>Start Day ${CAREER.day}</span></button>`
         : html`<button type="button" class="btn primary big" data-rv="again">${raw(icon('ff'))}<span>Another quick shift</span></button>`}
-      <button type="button" class="btn ghost" data-rv="title">${raw(icon('home'))}<span>Back to title</span></button>
+      <button type="button" class="btn ghost big" data-rv="title">${raw(icon('home'))}<span>Back to title</span></button>
     </div></div>`);
   el.hidden = false;
   el.scrollTop = 0;
@@ -93,4 +101,3 @@ export function showReview(r, res, levelTitle) {
   el.querySelector('[data-rv]')?.focus({ preventScroll: true });
 }
 export function hideReview() { if (el) { el.hidden = true; el.innerHTML = ''; } }
-void LEVELS;

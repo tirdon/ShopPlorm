@@ -15,7 +15,7 @@ import { compute } from '../../gpu/engine.ts';
 import { fmt } from '../../fin/money.ts';
 import { sparkline, lineChart, meter, tableView } from '../viz.ts';
 
-const st = { comm: 'COFFEE', stock: 'PLRM', qty: 10, var: null as null | { var95: number; worst: number; paths: number; at: number }, varBusy: false };
+const st = { comm: 'COFFEE', stock: 'PLRM', qty: 10, var: null as null | { var95: number; worst: number; paths: number; at: number }, varBusy: false, still: false };
 const HOURS = [540, 660, 780, 900, 1020];
 
 const chg = (i: number) => {
@@ -24,6 +24,19 @@ const chg = (i: number) => {
   return html`<span class="delta ${Math.abs(c) < 0.00005 ? '' : up ? 'up' : 'down'}">${raw(icon(up ? 'up' : 'down'))}${up ? '+' : '−'}${Math.abs(c * 100).toFixed(2)}%</span>`;
 };
 const status = () => (G.mkt?.status === 'open' ? ui.pill('Market open', 'ok') : G.mkt?.status === 'pre' ? ui.pill('Opens 09:00', 'info') : ui.pill('Closed', 'mute'));
+
+/** The LED board: every price and today's change, scrolling. Moving text needs a way to stop it, so it has a pause
+ *  button (and stands still for anyone who asks the system for reduced motion). */
+function ticker() {
+  const items = INSTRUMENTS.map((x, i) => {
+    const c = changeToday(i), up = c >= 0;
+    return `<span class="led-i"><b>${x.id}</b> ${fmtPrice(x, G.mkt.px[i])} <em class="${Math.abs(c) < 0.00005 ? '' : up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(c * 100).toFixed(1)}%</em></span>`;
+  }).join('');
+  return html`<div class="led ${st.still ? 'still' : ''}">
+    <div class="led-win" role="marquee" aria-label="Ticker: every price and its change today"><div class="led-run"><span>${raw(items)}</span><span aria-hidden="true">${raw(items)}</span></div></div>
+    <button type="button" class="led-btn" data-act="mkt:still" aria-label="${st.still ? 'Play the ticker' : 'Pause the ticker'}" aria-pressed="${st.still ? 'true' : 'false'}">${raw(icon(st.still ? 'play' : 'pause'))}</button>
+  </div>`;
+}
 
 function bigChart(x: Instrument) {
   const i = IDX[x.id];
@@ -76,10 +89,15 @@ function exTab() {
       <p class="small">${x.blurb}</p>
       ${w ? html`<div class="trade">
         <div><span class="small">Bid</span><b>$${q.bid.toFixed(2)}</b></div><div><span class="small">Ask</span><b>$${q.ask.toFixed(2)}</b></div>
-        <div class="stepper">${ui.btn('−', 'mkt:qty', { d: -1 }, 'btn sm ghost')}<input type="number" min="1" max="5000" step="1" inputmode="numeric" data-k="mkt:qty" value="${st.qty}" aria-label="Shares"><span class="small">shares</span>${ui.btn('+', 'mkt:qty', { d: 1 }, 'btn sm ghost')}</div>
-        ${ui.btn(`Buy ${fmt(Math.round(q.ask * st.qty * 100) + COMMISSION)}`, 'mkt:buy', {}, 'btn primary', !isOpen() || !ui.online())}
-        ${ui.btn('Sell', 'mkt:sell', {}, 'btn', !isOpen() || !ui.online() || !h || h.qty < st.qty)}
+        <div class="fld"><span id="mkt-qty-l">Shares</span><div class="stepper" role="group" aria-labelledby="mkt-qty-l">
+          <button type="button" class="btn" data-act="mkt:qty" data-d="-1" aria-label="One share fewer" ${st.qty <= 1 ? 'disabled' : ''}>−</button>
+          <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-k="mkt:qty" value="${st.qty}" aria-labelledby="mkt-qty-l">
+          <button type="button" class="btn" data-act="mkt:qty" data-d="1" aria-label="One share more" ${st.qty >= 5000 ? 'disabled' : ''}>+</button></div></div>
+        <div class="trade-go">
+          ${ui.btn(`Buy · ${fmt(Math.round(q.ask * st.qty * 100) + COMMISSION)}`, 'mkt:buy', {}, 'btn primary', !isOpen() || !ui.online())}
+          ${ui.btn(`Sell · ${fmt(Math.max(0, Math.round(q.bid * st.qty * 100) - COMMISSION))}`, 'mkt:sell', {}, 'btn', !isOpen() || !ui.online() || !h || h.qty < st.qty)}</div>
       </div>
+      ${!isOpen() ? ui.banner('info', 'lock', 'PlormEx is closed.', 'It trades from 09:00 to 17:00. Prices still show the last trade.') : ''}
       <p class="small">Cash ${fmt(w.cash)}${h ? ` · you hold ${h.qty.toFixed(h.qty % 1 ? 3 : 0)} at ${fmt(Math.round(h.cost / h.qty))} average` : ''}. Market orders: 0.1% spread and a $1 commission. Long only.</p>`
         : html`<p class="tip">The title-screen demo has no wallet. Start a shift to trade.</p>`}
     </div>`;
@@ -153,6 +171,7 @@ registerApp({
     const sub = OS.sub.mkt;
     const body = { comm: commTab, ex: exTab, wallet: walletTab, gpu: gpuTab }[sub as 'comm']?.() ?? commTab();
     return html`${ui.head('Markets', html`Commodities, PlormEx and your wallet · ${status()}`)}
+      ${ticker()}
       ${ui.subtabs('mkt', [['comm', 'Commodities'], ['ex', 'PlormEx'], ['wallet', 'My wallet'], ['gpu', 'Compute']])}${body}`;
   },
   act(cmd: string, d: DOMStringMap) {
@@ -160,6 +179,7 @@ registerApp({
       case 'comm': st.comm = d.id ?? st.comm; break;
       case 'stock': st.stock = d.id ?? st.stock; break;
       case 'qty': st.qty = Math.max(1, Math.min(5000, st.qty + Number(d.d))); break;
+      case 'still': st.still = !st.still; break;
       case 'buy': case 'sell': {
         const r = trade(st.stock, cmd, st.qty);
         toast(r.msg, r.ok ? 'ok' : 'warn');

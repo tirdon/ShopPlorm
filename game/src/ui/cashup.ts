@@ -1,11 +1,11 @@
 // Lane 1 cash-up after closing (GDD section 6.6): count each pile in the drawer blind, post the count (the float
 // stays, the rest goes in the deposit bag, any difference is cash over or short), then take the bag to the safe.
 import { G, CFG } from '../core/game.ts';
-import { html, raw } from '../core/util.js';
+import { html, raw, fmtTime } from '../core/util.js';
 import { emit, sfx } from '../core/bus.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, refreshModal } from './dom.js';
-import { btn, note } from './kit.js';
+import { note } from './kit.js';
 import { setLane1Open } from '../systems/pos.js';
 import { postCashUp, drawerContents, storeEmpty, FLOAT, type CashUp } from '../fin/close.ts';
 import { fmt } from '../fin/money.ts';
@@ -36,18 +36,24 @@ function pile(d: number, n: number) {
 function result(cu: CashUp) {
   const miscount = cu.counted - cu.actual;
   return html`
-    <dl class="kv cu-result">
-      <dt>You counted</dt><dd>${fmt(cu.counted)}</dd>
-      <dt>The register expected</dt><dd>${fmt(cu.expected)}</dd>
-      <dt>Difference</dt><dd class="${cu.overShort ? 'bad' : ''}">${cu.overShort === 0 ? 'Balanced' : `${cu.overShort > 0 ? 'Short' : 'Over'} ${fmt(Math.abs(cu.overShort))}`}</dd>
-      <dt>Float left in the drawer</dt><dd>${fmt(FLOAT)}</dd>
-      <dt>Deposit bag</dt><dd><b>${fmt(cu.deposit)}</b></dd>
-    </dl>
-    ${miscount ? note(`Your count is ${fmt(Math.abs(miscount))} ${miscount > 0 ? 'more' : 'less'} than the drawer really holds, so the books now show a difference that is not real. Count each pile carefully next time.`, 'warn')
-      : cu.overShort ? note(`The count is right, so the difference is real: change given wrongly or a cash refund. It is posted to 6400 Cash over/short.`, 'info')
-        : note('Counted right and the drawer balances.', 'ok')}
-    ${G.fin.bagInSafe ? note('The deposit bag is in the safe.', 'ok')
-      : html`<div class="row-end"><span class="cost">Next: lock the deposit bag in the office safe</span>${btn('Take me to the safe', 'safe', {}, 'btn primary')}</div>`}`;
+    <div class="cu-done">
+      <div class="cu-sum">
+        ${note(`Count posted at ${fmtTime(cu.at)}.`, 'ok')}
+        <dl class="kv cu-result">
+          <dt>You counted</dt><dd>${fmt(cu.counted)}</dd>
+          <dt>The register expected</dt><dd>${fmt(cu.expected)}</dd>
+          <dt>Difference</dt><dd class="${cu.overShort ? 'bad' : ''}">${cu.overShort === 0 ? 'Balanced' : `${cu.overShort > 0 ? 'Short' : 'Over'} ${fmt(Math.abs(cu.overShort))}`}</dd>
+          <dt>Float left in the drawer</dt><dd>${fmt(FLOAT)}</dd>
+          <dt>Deposit bag</dt><dd><b>${fmt(cu.deposit)}</b></dd>
+        </dl>
+        ${miscount ? note(`Your count is ${fmt(Math.abs(miscount))} ${miscount > 0 ? 'more' : 'less'} than the drawer really holds, so the books now show a difference that is not real. Count each pile carefully next time.`, 'warn')
+          : cu.overShort ? note('Your count is right, so the difference is real: change given wrongly, or a cash refund. It is posted to 6400 Cash over/short.', 'info')
+            : note('Counted right, and the drawer balances.', 'ok')}
+      </div>
+      ${G.fin.bagInSafe ? html`<div class="cu-next done"><span class="g-step">DONE</span><b>The deposit bag is in the safe.</b><span>Close the day at the back-office PC (Ledger → Close), then clock out.</span></div>`
+        : html`<div class="cu-next"><span class="g-step">NEXT</span><b>Lock the deposit bag in the office safe</b><span>The guide card and an arrow point the way. Then close the day at the PC and clock out.</span>
+          <button type="button" class="btn primary" data-act="safe" data-autofocus>${raw(icon('locate'))}<span>Take me to the safe</span></button></div>`}
+    </div>`;
 }
 
 function render(st: St) {
@@ -56,39 +62,62 @@ function render(st: St) {
   if (!storeEmpty()) return html`<div class="done-panel">${raw(icon('person', 'big'))}<h3>Shoppers are still inside</h3><p>Count the drawer when the last shopper has left: a sale after the count would put it out. If a register is down, fix it; at 17:20 Dana walks out anyone still inside.</p></div>`;
   st.piles = drawerContents();
   const ds = shown(st);
-  const all = ds.every(d => countOf(st, d) != null);
+  const done = ds.filter(d => countOf(st, d) != null).length;
+  const all = done === ds.length;
   const tot = total(st);
+  const low = all && tot < FLOAT;
+  const why = !all ? `Count every pile to post: ${ds.length - done} left` : low ? 'Less than the $150 float: count again' : 'Ready to post';
   return html`
-    <p class="lead">Count each pile and type how many pieces it holds. The register’s figure appears after you post, so it cannot sway your count.</p>
-    <div class="cu-rows">${ds.map(d => {
-      const n = st.piles[String(d)];
-      const c = countOf(st, d);
-      return html`<div class="cu-row">
-        <b class="cu-d">${NAME(d)}</b>${pile(d, n)}
-        <label class="cu-in"><span class="sr-only">Pieces of ${NAME(d)}</span><input type="number" inputmode="numeric" min="0" max="999" step="1" data-d="${d}" value="${st.counts[String(d)] ?? ''}" placeholder="0"></label>
+    <p class="lead">Count each pile and enter how many pieces it holds. The register’s figure stays hidden until you post, so it cannot sway your count.</p>
+    <div class="cu-rows">
+      <div class="cu-row cu-th" aria-hidden="true"><span>Cash</span><span>In the drawer</span><span>Pieces</span><span class="num">Value</span></div>
+      ${ds.map(d => {
+        const n = st.piles[String(d)];
+        const c = countOf(st, d);
+        const k = String(d);
+        return html`<div class="cu-row ${c != null ? 'counted' : ''}">
+        <b class="cu-d" id="cu-l-${k.replace('.', '-')}">${NAME(d)}</b>${pile(d, n)}
+        <div class="stepper" role="group" aria-labelledby="cu-l-${k.replace('.', '-')}">
+          <button type="button" class="btn" data-act="dec" data-d="${k}" aria-label="One fewer" ${!c ? 'disabled' : ''}>−</button>
+          <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" data-d="${k}" value="${st.counts[k] ?? ''}" placeholder="?" aria-label="Pieces of ${NAME(d)}">
+          <button type="button" class="btn" data-act="inc" data-d="${k}" aria-label="One more">+</button>
+        </div>
         <span class="cu-v num">${c == null ? '—' : fmt(c * cents(d))}</span></div>`;
-    })}</div>
-    <div class="row-end"><span class="cost">Counted <b id="cu-total">${fmt(tot)}</b>${all && tot < FLOAT ? ' · less than the $150 float: count again' : all ? '' : ' · count every pile'}</span>
-      ${btn('Post the count', 'post', {}, 'btn primary', !all || tot < FLOAT)}</div>
-    <p class="tip">The $150 float stays in the drawer for tomorrow; everything above it goes in the deposit bag.</p>`;
+      })}
+    </div>
+    <div class="cu-foot">
+      <div class="cu-prog"><span class="segs" aria-hidden="true">${ds.map(d => html`<i class="${countOf(st, d) != null ? 'on' : ''}"></i>`)}</span><b>${done} of ${ds.length} piles counted</b>
+        <small>The $150 float stays; the rest goes in the deposit bag.</small></div>
+      <div class="cu-tot"><span>Counted</span><b id="cu-total">${fmt(tot)}</b></div>
+      <div class="cu-post"><button type="button" class="btn primary" data-act="post" aria-describedby="cu-why" aria-disabled="${!all || low ? 'true' : 'false'}"><span>Post the count</span></button><span id="cu-why" class="${all && !low ? 'ok' : ''}">${why}</span></div>
+    </div>`;
 }
 
-function onAction(st: St, a: string) {
+function onAction(st: St, a: string, d: DOMStringMap) {
   if (a === 'safe') { closeModal(); emit('goto', 'safe'); return; }
+  if ((a === 'inc' || a === 'dec') && d.d) {
+    const now = countOf(st, Number(d.d)) ?? 0;
+    st.counts[d.d] = String(Math.max(0, Math.min(999, now + (a === 'inc' ? 1 : -1))));
+    return;
+  }
   if (a === 'post' && !G.fin.cashup) {
+    const ds = shown(st);
+    if (!ds.every(x => countOf(st, x) != null) || total(st) < FLOAT) return;
     if (G.lanes[1].open) setLane1Open(false);
     const cu = postCashUp(total(st));
     sfx(cu.overShort === 0 && cu.counted === cu.actual ? 'chime' : 'error');
+    // the count's button is gone: put keyboard focus on the next step
+    setTimeout(() => (document.querySelector('.modal [data-act="safe"]') as HTMLElement | null)?.focus({ preventScroll: true }), 0);
   }
 }
 
 function onInput(st: St, e: Event) {
   const t = e.target as HTMLInputElement;
   if (!t?.dataset?.d) return;
-  st.counts[t.dataset.d] = t.value;
-  const out = document.getElementById('cu-total');
-  if (out) out.textContent = fmt(total(st));
-  if (e.type === 'change') refreshModal(true);
+  const clean = t.value.replace(/[^0-9]/g, '').slice(0, 3);
+  if (clean !== t.value) t.value = clean;
+  st.counts[t.dataset.d] = clean;
+  refreshModal(true);
 }
 
 /** Opens the cash-up at Lane 1 (after closing). */
@@ -99,7 +128,7 @@ export function openCashUp() {
     id: 'cashup', title: 'Lane 1 cash-up', icon: 'receipt', cls: 'modal-md',
     sub: 'A blind count of the drawer, then the deposit bag goes to the safe.',
     render: () => render(st),
-    onAction: (a: string) => onAction(st, a),
+    onAction: (a: string, d: DOMStringMap) => onAction(st, a, d),
     onInput: (e: Event) => onInput(st, e),
   });
 }
