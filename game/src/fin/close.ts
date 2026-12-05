@@ -1,11 +1,11 @@
 // The store's books for one shift: opening balances, the postings from the floor (sales, refunds, stock, payroll),
 // the cash-up, the day close, and the Accounting and Finance scores (GDD sections 5, 8 and 12).
-import { G, CAREER, CFG, R } from '../core/game.ts';
-import { P, PRODUCTS, TAX } from '../data/catalog.js';
-import { randi } from '../core/rng.js';
-import { toast, changed, sfx } from '../core/bus.js';
-import { csat } from '../systems/shopper.js';
-import { osa } from '../systems/inventory.js';
+import { G, CAREER, CFG, R } from '../core/state.ts';
+import { P, PRODUCTS, TAX } from '../data/catalog.ts';
+import { randi } from '../core/rng.ts';
+import { toast, changed, sfx } from '../core/bus.ts';
+import { csat } from '../systems/shopper.ts';
+import { osa } from '../systems/inventory.ts';
 import { newLedger, post, balance, stockIn, stockOut, avgCost, stockValue, profitAndLoss, balanceSheet, trialBalance } from './ledger.ts';
 import { ACCOUNTS, isPnl } from './coa.ts';
 import { newAp, carriedInvoices, planAp, openingGrir, inbox } from './ap.ts';

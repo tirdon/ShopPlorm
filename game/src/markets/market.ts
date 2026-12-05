@@ -2,12 +2,12 @@
 // news, links between stocks and commodities, and PlormMart's own store results) and the shared sentiment; the
 // compute engine then runs every agent and the market maker for that minute. Minutes that arrive while a step is
 // still running are batched into the next step, up to 16 at a time.
-import { G, CAREER, CFG } from '../core/game.ts';
+import { G, CAREER, CFG } from '../core/state.ts';
 import { INSTRUMENTS, N_INST, IDX } from './instruments.ts';
 import { compute, marketStep, onEngineChange } from '../gpu/engine.ts';
 import { rng4, normal, pcg } from '../gpu/pcg.ts';
 import { MAX_STEPS, type MarketResult } from '../gpu/model.ts';
-import { emit } from '../core/bus.js';
+import { emit } from '../core/bus.ts';
 
 export interface NewsItem {
   id: string;

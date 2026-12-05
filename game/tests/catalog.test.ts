@@ -1,7 +1,7 @@
 // Invariants of the static game data that the systems rely on.
 import { describe, expect, test } from 'bun:test';
-import { PRODUCTS, P, ASSETS, LEVELS, RETURNABLES, PARTS, SLA, PRIORITY } from '../src/data/catalog.js';
-import { seed, rand, randi } from '../src/core/rng.js';
+import { PRODUCTS, P, ASSETS, LEVELS, RETURNABLES, PARTS, SLA, PRIORITY } from '../src/data/catalog.ts';
+import { seed, rand, randi } from '../src/core/rng.ts';
 
 describe('catalog', () => {
   test('product ids are unique and indexed', () => {

@@ -1,9 +1,9 @@
 // The books must always balance, and the back-office rules (cash-up, bank reconciliation, the three-way match, the
 // day close, the wallet) must post what the GDD says. These tests drive the finance modules on a small store state.
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { G, R } from '../src/core/game.ts';
-import { PRODUCTS, P } from '../src/data/catalog.js';
-import { seed } from '../src/core/rng.js';
+import { G, R } from '../src/core/state.ts';
+import { PRODUCTS, P } from '../src/data/catalog.ts';
+import { seed } from '../src/core/rng.ts';
 import { INSTRUMENTS, IDX } from '../src/markets/instruments.ts';
 import { ACCOUNTS, isPnl } from '../src/fin/coa.ts';
 import { newLedger, post, balance, trialBalance, stockIn, stockOut, stockValue, profitAndLoss } from '../src/fin/ledger.ts';

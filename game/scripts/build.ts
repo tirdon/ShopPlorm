@@ -17,7 +17,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 const result = await Bun.build({
-  entrypoints: [join(root, 'src/main.js')],
+  entrypoints: [join(root, 'src/main.ts')],
   outdir: join(out, 'assets'),
   target: 'browser',
   format: 'esm',
@@ -31,7 +31,7 @@ if (!result.success) {
   process.exit(1);
 }
 
-const tag = '<script type="module" src="./src/main.js"></script>';
+const tag = '<script type="module" src="./src/main.ts"></script>';
 let html = await Bun.file(join(root, 'index.html')).text();
 if (!html.includes(tag)) throw new Error(`index.html no longer contains ${tag}`);
 const importMap = hosted

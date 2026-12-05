@@ -1,7 +1,7 @@
 // The bank statement and its reconciliation against the ledger (GDD section 5.5).
-import { G } from '../core/game.ts';
-import { randi, chance } from '../core/rng.js';
-import { toast, changed } from '../core/bus.js';
+import { G } from '../core/state.ts';
+import { randi, chance } from '../core/rng.ts';
+import { toast, changed } from '../core/bus.ts';
 import { post, balance } from './ledger.ts';
 import { fmt, type Cents } from './money.ts';
 

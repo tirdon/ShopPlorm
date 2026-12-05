@@ -23,7 +23,7 @@ bun run dev        # http://localhost:3000, rebuilds on save
 | `bun run build:hosted` | Bundles into `dist-hosted/` without three.js, which loads from jsDelivr instead. Smaller, for hosted copies. |
 | `bun run preview` | Serves `dist/` at <http://localhost:4173> (`bun scripts/serve.ts dist-hosted` for the other build). |
 | `bun test` | Runs the unit tests. |
-| `bun run typecheck` | Type-checks the TypeScript code. |
+| `bun run typecheck` | Type-checks the whole game (strict TypeScript). |
 
 Browsers do not run the game from `file://`; use the dev server or serve a build.
 
@@ -66,7 +66,7 @@ index.html        page shell and loading screen
 gpu-check.html    GPU against CPU comparison of the compute kernels (/gpu-check on the dev server)
 css/game.css      interface styles
 scripts/          Bun scripts: dev server, build, static preview server
-src/main.js       boot, shift lifecycle and frame loop
+src/main.ts       boot, shift lifecycle and frame loop
 src/core/         game state, event bus, procedural audio, seeded RNG, helpers
 src/data/         catalog (products, assets, IT items, staff, policy, levels), store layout, and looks (what people wear)
 src/systems/      pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
@@ -78,6 +78,8 @@ src/ui/           HUD, PlormOS, station screens, cash-up counter, charts, intera
 src/ui/apps/      Ledger, Finance and Markets apps
 tests/            bun test suites
 ```
+
+Everything is TypeScript with `strict` on. The shared state (`G`, `R`, `CAREER`) is typed in `src/core/state.ts`, and each system exports the types of the part of the state it owns.
 
 ## Testing hook
 

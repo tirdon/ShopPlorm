@@ -1,7 +1,7 @@
-// What people wear: the look generator's promises (data/looks.js).
+// What people wear: the look generator's promises (data/looks.ts).
 import { describe, expect, test } from 'bun:test';
-import { shopperLook, lookRng, STAFF_LOOKS, PLAYER_LOOK } from '../src/data/looks.js';
-import { seed, rand } from '../src/core/rng.js';
+import { shopperLook, lookRng, STAFF_LOOKS, PLAYER_LOOK } from '../src/data/looks.ts';
+import { seed, rand } from '../src/core/rng.ts';
 
 const STAFF_COLOURS = ['#ff4b2b', '#d7f22a'];   // the tomato vest and hi-vis yellow
 const AGES = [14, 16, 17, 18, 30, 45, 64, 65, 70, 78];
@@ -26,7 +26,7 @@ describe('shopper looks', () => {
 
   test('every colour a person is built from is a hex colour', () => {
     for (const { look } of looks) {
-      for (const k of ['skin', 'hair', 'shirt', 'jacket', 'pants', 'shoes', 'hatColor', 'bagColor']) expect(isHex((look as Record<string, unknown>)[k])).toBe(true);
+      for (const k of ['skin', 'hair', 'shirt', 'jacket', 'pants', 'shoes', 'hatColor', 'bagColor'] as const) expect(isHex(look[k])).toBe(true);
     }
   });
 

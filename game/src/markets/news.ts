@@ -1,7 +1,7 @@
 // Market news: what can happen on a trading day, and the director's plan for today.
-import { G } from '../core/game.ts';
+import { G } from '../core/state.ts';
 import { scheduleNews, type NewsItem } from './market.ts';
-import { rand, randi, pick, chance, sample } from '../core/rng.js';
+import { rand, randi, pick, chance, sample } from '../core/rng.ts';
 
 type Template = Omit<NewsItem, 'id' | 'at'>;
 

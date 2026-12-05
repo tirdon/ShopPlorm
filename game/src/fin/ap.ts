@@ -1,11 +1,11 @@
 // Accounts payable: goods receipts, supplier invoices and the three-way match (GDD section 5.3).
-import { G } from '../core/game.ts';
-import { P, PRODUCTS } from '../data/catalog.js';
-import { randi, pick, sample } from '../core/rng.js';
-import { toast, changed } from '../core/bus.js';
+import { G } from '../core/state.ts';
+import { P, PRODUCTS } from '../data/catalog.ts';
+import { randi, pick, sample } from '../core/rng.ts';
+import { toast, changed } from '../core/bus.ts';
 import { post, stockIn, stockOut } from './ledger.ts';
 import { SUPPLIERS, unitCost, freight, type SupplierId } from './purchase.ts';
-import type { PurchaseOrder } from '../core/game.ts';
+import type { PurchaseOrder } from '../systems/procurement.ts';
 import type { Cents } from './money.ts';
 import { fmt } from './money.ts';
 

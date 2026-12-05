@@ -1,7 +1,7 @@
 // Suppliers, market-linked quotes and purchase approval limits (GDD section 6).
-import { G } from '../core/game.ts';
-import { P } from '../data/catalog.js';
-import { levelIndex } from '../core/state.js';
+import { G } from '../core/state.ts';
+import { P } from '../data/catalog.ts';
+import { levelIndex } from '../core/state.ts';
 import { INSTRUMENTS, IDX, EXPOSURE } from '../markets/instruments.ts';
 import type { Cents } from './money.ts';
 
