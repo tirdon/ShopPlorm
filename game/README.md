@@ -33,7 +33,7 @@ The store is drawn with three.js `WebGPURenderer`. It uses **WebGPU** where the 
 
 ### GPU compute
 
-The market (65,536 trading agents), price-cap and risk Monte Carlo (16,384 paths) and demand forecast (8,192 scenarios) run as WGSL compute shaders when WebGPU is available, even if the 3D view fell back to WebGL 2. Without WebGPU, the same algorithms run in TypeScript with fewer agents and paths. **PlormOS → Markets → Compute** shows which engine is running. To compare the GPU with the CPU on your machine, open <http://localhost:3000/gpu-check> while the dev server runs.
+The market (65,536 trading agents, or 4,096 on a software GPU such as SwiftShader), price-cap and risk Monte Carlo (16,384 paths) and demand forecast (8,192 scenarios) run as WGSL compute shaders when WebGPU is available, even if the 3D view fell back to WebGL 2. Without WebGPU, the same algorithms run in TypeScript with fewer agents and paths. **PlormOS → Markets → Compute** shows which engine is running. To compare the GPU with the CPU on your machine, open <http://localhost:3000/gpu-check> while the dev server runs.
 
 ## How to play
 
@@ -86,7 +86,7 @@ Everything is TypeScript with `strict` on. The shared state (`G`, `R`, `CAREER`)
 Open the page with `?debug` (for example `http://localhost:3000/?debug`) to expose `window.ShopPlorm` in the console:
 
 - `ShopPlorm.G`: the live shift state (set `ShopPlorm.G.speed = 10` to fast-forward).
-- `ShopPlorm.gpu`: which graphics API is drawing (`webgpu` or `webgl2`) and why it fell back, if it did.
+- `ShopPlorm.gpu`: which graphics API is drawing (`webgpu` or `webgl2`), the GPU's vendor and whether it is a software GPU, and why it fell back, if it did.
 - `ShopPlorm.compute`: which compute engine runs the simulations, with its sizes and last timings.
 - `ShopPlorm.wallet()`: your wallet, holdings and trades.
 - `ShopPlorm.startShift('career' | 'quick')`, `ShopPlorm.endShift()`, `ShopPlorm.enterTitle()`.

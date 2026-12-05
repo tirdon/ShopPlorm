@@ -1,6 +1,7 @@
 // Renderer, lights, sky and the follow camera.
 import * as THREE from 'three/webgpu';
 import { clamp, lerp } from '../core/util.ts';
+import { deviceAdapterInfo, isSoftwareInfo } from '../gpu/webgpu.ts';
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 260);
@@ -14,13 +15,16 @@ export const cam = {
   target: new THREE.Vector3(0, 0, 0), want: new THREE.Vector3(0, 0, 0), orbit: false,
 };
 
-// Which GPU API is drawing, and the WebGPU device the compute engine shares with the renderer.
-export const gpu: { backend: 'none' | 'webgpu' | 'webgl2'; device: GPUDevice | null; adapter: string; fallback: string; compute?: string } = {
-  backend: 'none', device: null, adapter: '', fallback: '',
+// Which GPU API is drawing, the adapter's vendor and whether it is a software GPU, and the WebGPU device the compute
+// engine shares with the renderer.
+export const gpu: { backend: 'none' | 'webgpu' | 'webgl2'; device: GPUDevice | null; adapter: string; software: boolean; fallback: string; compute?: string } = {
+  backend: 'none', device: null, adapter: '', software: false, fallback: '',
 };
-/** Fields three.js's renderer backend has at runtime that its typings leave out. */
-export interface BackendView { isWebGPUBackend?: boolean; device?: GPUDevice | null; adapter?: GPUAdapter | null }
-export const backendOf = (r: THREE.WebGPURenderer): BackendView => r.backend as unknown as BackendView;
+/** Fields three.js's renderer backend has at runtime that its typings leave out. It keeps the device, not the adapter. */
+interface BackendView { isWebGPUBackend?: boolean; device?: GPUDevice | null }
+const backendOf = (r: THREE.WebGPURenderer): BackendView => r.backend as unknown as BackendView;
+// three.js requests its WebGPU adapter with these options (WebGPUBackend.init), so a second request picks the same one.
+const ADAPTER_OPTIONS: GPURequestAdapterOptions = { powerPreference: 'high-performance', featureLevel: 'compatibility' };
 const sky = new THREE.Color('#bfe3f2');
 const fog = new THREE.Fog('#bfe3f2', 70, 170);
 
@@ -62,13 +66,15 @@ export async function webgpuPresents(): Promise<boolean> {
 
 export type Quality = 'low' | 'medium' | 'high';
 export async function initScene(canvas: HTMLCanvasElement, quality: Quality = 'high', forceWebGL = false): Promise<THREE.WebGPURenderer> {
-  const r = new THREE.WebGPURenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance', forceWebGL });
+  const r = new THREE.WebGPURenderer({ canvas, antialias: quality !== 'low', powerPreference: ADAPTER_OPTIONS.powerPreference, forceWebGL });
   renderer = r;
   await r.init();
   const be = backendOf(r);
   gpu.backend = be.isWebGPUBackend ? 'webgpu' : 'webgl2';
   gpu.device = be.isWebGPUBackend ? be.device ?? null : null;
-  gpu.adapter = be.isWebGPUBackend ? (be.adapter?.info?.vendor || 'gpu') : 'webgl2';
+  const info = gpu.device ? await deviceAdapterInfo(gpu.device, ADAPTER_OPTIONS) : null;
+  gpu.adapter = be.isWebGPUBackend ? (info?.vendor || 'gpu') : 'webgl2';
+  gpu.software = isSoftwareInfo(info);
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 1.75));
   r.shadowMap.enabled = quality !== 'low';
   r.shadowMap.type = THREE.PCFShadowMap;

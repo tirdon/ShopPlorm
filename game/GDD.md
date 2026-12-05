@@ -24,7 +24,7 @@ This document is the design. The table says what the build contains today.
 | Bun + TypeScript toolchain (dev server, bundler, `bun test`, type-check) | Built |
 | Whole codebase in strict TypeScript (the v1 modules converted from JavaScript, behaviour unchanged) | Built: `bun run typecheck` passes, and the unit tests and full-shift play-throughs pass |
 | WebGPU rendering through three.js WebGPURenderer, with an automatic WebGL 2 fallback | Built. WebGPU drawing is untested (the test machine has no GPU that can present a canvas); the WebGL 2 path is tested |
-| GPU compute engine (three WGSL kernels) with CPU fallback | Built and tested: unit tests check the CPU engine; in the browser the kernels ran on a software WebGPU adapter and matched the CPU (`gpu-check.html`) |
+| GPU compute engine (three WGSL kernels) with CPU fallback | Built and tested: unit tests check the CPU engine; in the browser the kernels ran on a software WebGPU adapter and matched the CPU (`gpu-check.html`), and the game recognises that adapter as a software GPU whether compute has its own device or shares the renderer's |
 | Accounting: ledger, AP and three-way match, blind cash-up, bank reconciliation, day close | Built and tested |
 | Finance: payment run, cash forecast, budget vs actual, price caps | Built and tested |
 | Purchase v2: supplier quotes from market prices, approval limits, invoices | Built and tested |
@@ -336,7 +336,7 @@ Finance can buy a **price cap** on an index for 1 to 5 days: if the index ends a
 
 ## 9. GPU compute (WebGPU)
 
-Three WGSL kernels run on the GPU when WebGPU is available, with identical algorithms in TypeScript as the CPU fallback (fewer agents and paths). The compute engine shares the renderer's GPU device; if the 3D view had to fall back to WebGL 2, compute still requests its own WebGPU device.
+Three WGSL kernels run on the GPU when WebGPU is available, with identical algorithms in TypeScript as the CPU fallback (fewer agents and paths). The compute engine shares the renderer's GPU device; if the 3D view had to fall back to WebGL 2, compute still requests its own WebGPU device. A software adapter (SwiftShader, WARP, llvmpipe) runs workgroups on the CPU, so there the market runs 4,096 agents. For the shared device the game reads the adapter from `GPUDevice.adapterInfo`, because three.js keeps the device but not the adapter (browsers without it are asked for an adapter again, with three.js's options).
 
 | Kernel | Work per run | WebGPU | CPU fallback | Used by |
 |---|---|---|---|---|
@@ -408,13 +408,15 @@ Eight weighted categories, each 0 to 100. Day 1 leaves out Accounting and Financ
 | Category | Weight | Main inputs |
 |---|---|---|
 | Customer satisfaction | 20% | Wait times, empty shelves, comfort, service outcomes |
-| Checkout (POS) | 12% | Wait, PLU and coupon errors, drawer variance, missing receipts |
+| Checkout (POS) | 12% | Average wait for a till, PLU and coupon errors, drawer variance, missing receipts |
 | Shelves and stock (WMS) | 12% | On-shelf availability, spoilage, phantom stock |
 | Maintenance (CMMS) | 12% | Open breakdowns, MTTR, PMs on time, safety, step mistakes |
 | IT service (ITSM) | 12% | SLA, triage, first-time fix, phishing, wrong resets, problems |
 | Compliance and HR | 12% | Age checks, returns by policy, lateness, break, slips, **insider trading** |
 | Accounting and close (v2) | 10% | Matching accuracy, fraud caught, cash-up accuracy, bank items explained, suspense cleared, close done |
 | Finance and purchasing (v2) | 10% | Discounts captured, no late fees or credit hold, buffer kept, buying below the day's average price, budget, cap policy |
+
+**Average checkout wait** counts every shopper who queued for a till: until a till started serving them, until they gave up, or for as long as they have been in line so far. A lane that serves nobody therefore scores badly on Checkout, rather than looking like a lane with no queue. Shoppers who never queued (a jammed door, the service desk) add no wait.
 
 Grades: **S** ≥ 93, **A** ≥ 85, **B** ≥ 72, **C** ≥ 58, otherwise **D**. The receipt adds the day's P&L (sales, gross margin, operating costs, net result) and a pay slip with withholding, ESPP and net pay.
 

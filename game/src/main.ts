@@ -6,7 +6,7 @@ import { initAudio, setMuted, isMuted } from './core/audio.ts';
 import { $ } from './core/util.ts';
 import { P, PRODUCTS } from './data/catalog.ts';
 import { PLAYER_START, LANES, USE } from './data/layout.ts';
-import { initScene, webgpuPresents, setTimeOfDay, updateCamera, render, resize, camera, cam, gpu, scene, renderer, backendOf } from './world/scene.ts';
+import { initScene, webgpuPresents, setTimeOfDay, updateCamera, render, resize, camera, cam, gpu, scene, renderer } from './world/scene.ts';
 import { buildStore, updateStore } from './world/store.ts';
 import { PL, initPlayer, placePlayer, updatePlayer, playerPos, stopWalking } from './world/player.ts';
 import { initCustomers, clearCustomers, updateCustomers } from './world/customers.ts';
@@ -35,7 +35,6 @@ import { initTitle, showTitle, hideTitle } from './ui/title.ts';
 import { initReview, showReview, hideReview } from './ui/review.ts';
 import { chance } from './core/rng.ts';
 import { startCompute, compute } from './gpu/engine.ts';
-import { isSoftwareAdapter } from './gpu/webgpu.ts';
 import { initMarkets, onMinuteMarket, commitMarketDay } from './markets/market.ts';
 import { planMarketDay } from './markets/news.ts';
 import { onCompliance, wallet } from './markets/wallet.ts';
@@ -334,9 +333,9 @@ async function start(hot: HotData | null): Promise<void> {
     fatal('ShopPlorm needs WebGPU or WebGL 2, and this browser could not start either. Try another browser or turn on hardware acceleration.');
     return;
   }
-  // Simulations: WebGPU compute (sharing the renderer's device when it has one), else the CPU. Starts in the background.
-  const softwareGpu = gpu.backend === 'webgpu' && isSoftwareAdapter(renderer ? backendOf(renderer).adapter ?? null : null);
-  void startCompute(gpu.device, CAREER.settings.compute === 'cpu' ? 'cpu' : 'auto', softwareGpu)
+  // Simulations: WebGPU compute (sharing the renderer's device when it has one, with fewer agents on a software GPU),
+  // else the CPU. Starts in the background.
+  void startCompute(gpu.device, CAREER.settings.compute === 'cpu' ? 'cpu' : 'auto', gpu.software)
     .then(st => { gpu.compute = st.label; emit('compute', st); });
   buildStore();
   initPlayer();

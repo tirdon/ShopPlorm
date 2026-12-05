@@ -161,6 +161,7 @@ export function tickPOS(dtMin: number): void {
   }
 }
 
+// The wait in line ends when a till starts serving; shoppers who leave unserved record theirs in finishCustomer.
 function startService(c: Shopper): void {
   c.servedAt = G.t;
   const wait = c.servedAt - (c.queuedAt ?? c.servedAt);

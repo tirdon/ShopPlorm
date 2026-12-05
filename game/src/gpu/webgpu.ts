@@ -20,12 +20,29 @@ async function compile(device: GPUDevice, code: string, label: string): Promise<
   return module;
 }
 
-/** Software adapters (SwiftShader, WARP) emulate the GPU on the CPU, where workgroup barriers are slow. */
+/** Software adapters (SwiftShader, WARP, llvmpipe) emulate the GPU on the CPU, where workgroup barriers are slow. */
+export function isSoftwareInfo(info: GPUAdapterInfo | null | undefined): boolean {
+  if (!info) return false;
+  return !!info.isFallbackAdapter || /swiftshader|warp|llvmpipe|lavapipe/i.test(`${info.architecture} ${info.description} ${info.device}`);
+}
 export function isSoftwareAdapter(adapter: GPUAdapter | null): boolean {
   if (!adapter) return false;
-  const info = adapter.info as GPUAdapterInfo & { isFallbackAdapter?: boolean };
-  const legacy = (adapter as GPUAdapter & { isFallbackAdapter?: boolean }).isFallbackAdapter;
-  return !!(info?.isFallbackAdapter || legacy || /swiftshader|warp|llvmpipe|lavapipe/i.test(`${info?.architecture} ${info?.description} ${info?.device}`));
+  const legacy = (adapter as GPUAdapter & { isFallbackAdapter?: boolean }).isFallbackAdapter;   // before GPUAdapterInfo had it
+  return !!legacy || isSoftwareInfo(adapter.info);
+}
+
+/**
+ * The adapter a device runs on. Browsers without GPUDevice.adapterInfo get the answer from a new adapter request with
+ * the options the device's adapter was requested with, which picks the same adapter.
+ */
+export async function deviceAdapterInfo(device: GPUDevice, options?: GPURequestAdapterOptions): Promise<GPUAdapterInfo | null> {
+  const own = (device as GPUDevice & { adapterInfo?: GPUAdapterInfo }).adapterInfo;
+  if (own) return own;
+  try {
+    return (await navigator.gpu.requestAdapter(options))?.info ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Runs fn as one job at a time, so jobs that share a staging buffer never overlap. */

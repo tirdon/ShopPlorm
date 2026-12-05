@@ -1,5 +1,5 @@
 // Daily objectives, live KPIs and the end-of-shift performance review.
-import { G, CAREER, levelIndex, saveCareer } from '../core/state.ts';
+import { G, R, CAREER, levelIndex, saveCareer } from '../core/state.ts';
 import { LEVELS } from '../data/catalog.ts';
 import { clamp, avg, money, pct, round2 } from '../core/util.ts';
 import { sample } from '../core/rng.ts';
@@ -19,7 +19,14 @@ export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
 
 const K = () => G.kpi;
 export const osaAvg = () => (K().osaSamples ? K().osaSum / K().osaSamples : 1);
-export const avgWait = () => avg(K().waits);
+/**
+ * Average minutes a shopper waited for a till: until one served them, until they gave up, or so far if still in line.
+ * The KPI list holds the first two (recorded at service start and when a shopper leaves); the line is counted here.
+ */
+export const avgWait = (): number => {
+  const inLine = R.customers.flatMap(c => (!c.finished && c.servedAt == null && c.queuedAt != null ? [G.t - c.queuedAt] : []));
+  return avg([...K().waits, ...inLine]);
+};
 export const mttr = () => (K().faultsFixed ? K().mttrSum / K().faultsFixed : 0);
 export const slaRate = () => {
   const done = K().slaMet, total = K().incidents;

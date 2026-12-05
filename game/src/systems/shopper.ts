@@ -91,6 +91,8 @@ export function finishCustomer(c: Customer, outcome: Outcome): void {
   if (outcome === 'lost') c.mood = Math.min(c.mood, 25);
   if (outcome === 'served' && c.intent === 'shop') G.kpi.custServed++;
   if (outcome === 'lost') G.kpi.custLost++;
+  // Someone who queued for a till and left unserved still waited. (A served shopper's wait is counted when service starts.)
+  if (c.queuedAt != null && c.servedAt == null) G.kpi.waits.push(G.t - c.queuedAt);
   G.kpi.moods.push(c.mood);
   const text = c.notes.length ? c.notes[c.notes.length - 1] : c.mood >= 70 ? pick(PRAISE) : 'It was okay.';
   G.crm.feedback.unshift({ t: G.t, name: c.name, mood: Math.round(c.mood), text });
