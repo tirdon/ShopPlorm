@@ -5,7 +5,7 @@ import { initAudio, setMuted, isMuted } from './core/audio.js';
 import { $ } from './core/util.js';
 import { PRODUCTS } from './data/catalog.js';
 import { PLAYER_START, LANES, USE } from './data/layout.js';
-import { initScene, setTimeOfDay, updateCamera, render, resize, camera, cam } from './world/scene.js';
+import { initScene, webgpuPresents, setTimeOfDay, updateCamera, render, resize, camera, cam, gpu, scene, renderer } from './world/scene.js';
 import { buildStore, updateStore } from './world/store.js';
 import { PL, initPlayer, placePlayer, updatePlayer, playerPos, stopWalking } from './world/player.js';
 import { initCustomers, clearCustomers, updateCustomers } from './world/customers.js';
@@ -245,7 +245,7 @@ function fatal(msg) {
   if (l) { l.classList.add('fatal'); l.querySelector('p').textContent = msg; }
 }
 
-function start(hot) {
+async function start(hot) {
   if (booted) return;
   booted = true;
   loadCareer(hot && typeof hot === 'object' ? hot : null);
@@ -254,9 +254,13 @@ function start(hot) {
   const coarse = window.matchMedia?.('(pointer: coarse)').matches;
   const q = CAREER.settings.quality && CAREER.settings.quality !== 'auto' ? CAREER.settings.quality
     : coarse || Math.min(innerWidth, innerHeight) < 560 ? 'medium' : 'high';
-  try { initScene(canvas, q); } catch (err) {
+  // WebGPU by default; three.js falls back to WebGL2 by itself. ?webgl2 or the pause-menu setting forces WebGL2.
+  const qs = new URLSearchParams(location.search);
+  let forceGL = CAREER.settings.renderer === 'webgl2' || qs.has('webgl2');
+  if (!forceGL && !qs.has('webgpu') && !(await webgpuPresents())) { forceGL = true; gpu.fallback = 'WebGPU could not draw here'; }
+  try { await initScene(canvas, q, forceGL); } catch (err) {
     console.error(err);
-    fatal('ShopPlorm needs WebGL, and this browser could not start it. Try another browser or turn on hardware acceleration.');
+    fatal('ShopPlorm needs WebGPU or WebGL 2, and this browser could not start either. Try another browser or turn on hardware acceleration.');
     return;
   }
   buildStore();
@@ -283,7 +287,7 @@ function start(hot) {
       goto(key);
       return true;
     };
-    window.ShopPlorm = { G, R, CAREER, PL, startShift, endShift, enterTitle, emit, useAt };
+    window.ShopPlorm = { G, R, CAREER, PL, gpu, scene, renderer: () => renderer, startShift, endShift, enterTitle, emit, useAt };
   }
   enterTitle();
   requestAnimationFrame(t => {

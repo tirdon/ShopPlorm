@@ -1,5 +1,5 @@
 // Keyboard, mouse and touch: walking, the camera, clicking things in the store, and shortcuts.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { G, R } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { camera, rotate, zoom } from '../world/scene.js';

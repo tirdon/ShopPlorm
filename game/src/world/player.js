@@ -1,5 +1,5 @@
 // The employee: keyboard/joystick movement relative to the camera, click-to-walk, carried items.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { G, R, CFG, hasPerk } from '../core/state.js';
 import { P } from '../data/catalog.js';
 import { makePerson, animatePerson, box, cyl, at, grp, mat } from './models.js';

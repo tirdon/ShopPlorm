@@ -1,5 +1,5 @@
 // Renderer, lights, sky and the follow camera.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { clamp, lerp } from '../core/util.js';
 
 export const scene = new THREE.Scene();
@@ -14,8 +14,51 @@ export const cam = {
   target: new THREE.Vector3(0, 0, 0), want: new THREE.Vector3(0, 0, 0), orbit: false,
 };
 
-export function initScene(canvas, quality = 'high') {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+// Which GPU API is drawing, and the WebGPU device the compute engine shares with the renderer.
+export const gpu = { backend: 'none', device: null, adapter: '', fallback: '' };
+
+// Some drivers, and headless software GPUs, offer WebGPU but cannot present it to a canvas: the device is lost on the
+// first frame and nothing draws. Try two frames on a tiny on-page canvas first; if that fails, draw with WebGL2.
+export async function webgpuPresents() {
+  if (!navigator.gpu) return false;
+  let device = null, canvas = null;
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return false;
+    device = await adapter.requestDevice();
+    let lost = false;
+    device.lost.then(() => { lost = true; });
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 4;
+    canvas.style.cssText = 'position:fixed;left:-8px;top:-8px;width:4px;height:4px;pointer-events:none';
+    document.body.append(canvas);
+    const ctx = canvas.getContext('webgpu');
+    ctx.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+    device.pushErrorScope('validation');
+    for (let i = 0; i < 2; i++) {
+      const enc = device.createCommandEncoder();
+      enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }] }).end();
+      device.queue.submit([enc.finish()]);
+      await new Promise(r => requestAnimationFrame(() => r()));
+    }
+    const err = await device.popErrorScope();
+    await Promise.race([device.lost, new Promise(r => setTimeout(r, 150))]);
+    return !lost && !err;
+  } catch {
+    return false;
+  } finally {
+    canvas?.remove();
+    device?.destroy();
+  }
+}
+
+export async function initScene(canvas, quality = 'high', forceWebGL = false) {
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance', forceWebGL });
+  await renderer.init();
+  const be = renderer.backend;
+  gpu.backend = be.isWebGPUBackend ? 'webgpu' : 'webgl2';
+  gpu.device = be.isWebGPUBackend ? be.device : null;
+  gpu.adapter = be.isWebGPUBackend ? (be.adapter?.info?.vendor || 'gpu') : 'webgl2';
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 1.75));
   renderer.shadowMap.enabled = quality !== 'low';
   renderer.shadowMap.type = THREE.PCFShadowMap;

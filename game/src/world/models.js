@@ -1,5 +1,5 @@
 // Procedural low-poly building blocks: materials, primitives, canvas textures, products and people.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 
 const matCache = new Map();
 export function mat(color, o = {}) {

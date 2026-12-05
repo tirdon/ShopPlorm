@@ -26,7 +26,7 @@ export const R = {     // runtime objects that never get saved
 };
 
 export const CAREER = {
-  day: 1, xp: 0, history: [], training: {}, settings: { muted: false, quality: 'auto' },
+  day: 1, xp: 0, history: [], training: {}, settings: { muted: false, quality: 'auto', renderer: 'auto' },
   knownErrors: {},     // CI types with a permanent problem fix
   totalPay: 0,
 };
@@ -35,7 +35,7 @@ export function loadCareer(hot) {
   const saved = (hot && hot.career) || storageGet(CFG.SAVE_KEY);
   if (saved && typeof saved === 'object') {
     Object.assign(CAREER, saved);
-    CAREER.settings = { muted: false, quality: 'auto', ...(saved.settings || {}) };
+    CAREER.settings = { muted: false, quality: 'auto', renderer: 'auto', ...(saved.settings || {}) };
     CAREER.training = saved.training || {};
     CAREER.knownErrors = saved.knownErrors || {};
     CAREER.history = Array.isArray(saved.history) ? saved.history : [];

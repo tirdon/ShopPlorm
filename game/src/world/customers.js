@@ -1,5 +1,5 @@
 // Shopper agents: walk in, shop the list, queue, pay, leave. Visuals + movement live here; rules in systems/.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { G, R, CFG } from '../core/state.js';
 import { P } from '../data/catalog.js';
 import { SLOT, ENTRANCE, EXIT_VIA, DESK, LANES, queueSpot } from '../data/layout.js';

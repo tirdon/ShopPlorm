@@ -1,0 +1,24 @@
+{
+  "name": "shopplorm-shift",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A 3D store-employee game: run the tills, stock, purchasing, maintenance, IT, accounting, finance and the markets through one shift.",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "build:hosted": "bun scripts/build.ts --hosted",
+    "preview": "bun scripts/serve.ts dist",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "@types/three": "0.187.0",
+    "@webgpu/types": "0.1.74",
+    "typescript": "7.0.2"
+  }
+}

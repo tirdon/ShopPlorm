@@ -1,5 +1,5 @@
 // Builds the 3D store from the floor plan and keeps its moving parts in sync with the game state.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { FIX, FX, SLOTS, WALLS, AREAS, DOCK_DOOR, ENTRANCE, TRUCK, NAV, LANES } from '../data/layout.js';
 import { P, STORE } from '../data/catalog.js';
 import { G, R } from '../core/state.js';

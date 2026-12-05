@@ -1,6 +1,6 @@
 // What the employee can use in the store: the nearest-thing prompt, click / tag routing ("goto"),
 // carried cases, the mop and spills, and the list of floating tags (pins) over things that need attention.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { G, R, CFG } from '../core/state.js';
 import { P, PRODUCTS, A, CI } from '../data/catalog.js';
 import { USE, SPOT, SLOT, SLOTS } from '../data/layout.js';

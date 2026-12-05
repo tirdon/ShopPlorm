@@ -1,5 +1,5 @@
 // Coworkers in the world: Mia runs Lane 2 (and walks to the break room for lunch), Dana works in the office.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { G } from '../core/state.js';
 import { LANES, MANAGER_SPOT, USE } from '../data/layout.js';
 import { makePerson, animatePerson, bubbleTexture } from './models.js';

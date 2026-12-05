@@ -1,5 +1,5 @@
 // Screen-space tags pinned to world positions; important ones cling to the screen edge when off-screen.
-import * as THREE from '../three.js';
+import * as THREE from 'three/webgpu';
 import { camera } from './scene.js';
 import { emit } from '../core/bus.js';
 import { esc } from '../core/util.js';

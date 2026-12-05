@@ -45,10 +45,10 @@ addEventListener('error', e => {
   if (!(e.target instanceof HTMLScriptElement) || !l) return;
   l.classList.add('fatal');
   l.querySelector('p').textContent = location.protocol === 'file:'
-    ? 'Browsers will not run this game from a file. Serve the folder over http (see README.md) and open it there.'
+    ? 'Browsers will not run this game from a file. Start it with bun run dev, or serve a build (see README.md).'
     : 'The game could not load its scripts. Check your connection, then reload the page.';
 }, true);
 </script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
