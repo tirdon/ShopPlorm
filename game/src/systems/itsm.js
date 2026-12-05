@@ -2,6 +2,7 @@
 import { CIS, CI, INCIDENTS, PRIORITY, SLA, STAFF, PW_RESETS, RCA, IT_ACTIONS, SUPPLIES } from '../data/catalog.js';
 import { G, CAREER, nextId, hasPerk } from '../core/state.js';
 import { toast, sfx, changed } from '../core/bus.js';
+import { postCardSpend } from '../fin/close.ts';
 import { fmtTime } from '../core/util.js';
 
 export const LANE_NAME = { 1: 'Lane 1', 2: 'Lane 2' };
@@ -220,6 +221,7 @@ export function orderSupply(k) {
   const cost = { paper: 4, cable: 9, reader: 60 }[k];
   if (cost > G.proc.budget - G.proc.spent) return { ok: false, msg: 'Over budget.' };
   G.proc.spent += cost;
+  postCardSpend(6200, cost, `${SUPPLIES[k].name} from the regional IT store`);
   G.itsm.supplies[k] = (G.itsm.supplies[k] || 0) + 1;
   toast(`${SUPPLIES[k].name} restocked from the regional IT store`, 'ok');
   changed();

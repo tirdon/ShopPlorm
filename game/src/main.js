@@ -3,7 +3,7 @@ import { G, R, CFG, CAREER, loadCareer, saveCareer, newShift, hasPerk, level } f
 import { on, emit, toast } from './core/bus.js';
 import { initAudio, setMuted, isMuted } from './core/audio.js';
 import { $ } from './core/util.js';
-import { PRODUCTS } from './data/catalog.js';
+import { P, PRODUCTS } from './data/catalog.js';
 import { PLAYER_START, LANES, USE } from './data/layout.js';
 import { initScene, webgpuPresents, setTimeOfDay, updateCamera, render, resize, camera, cam, gpu, scene, renderer } from './world/scene.js';
 import { buildStore, updateStore } from './world/store.js';
@@ -15,7 +15,8 @@ import { initInventory, onMinuteInventory, pickCase, restock, returnToBack } fro
 import { initProcurement, onMinuteProcurement } from './systems/procurement.js';
 import { initCMMS, onMinuteCMMS } from './systems/cmms.js';
 import { initITSM, onMinuteITSM } from './systems/itsm.js';
-import { initPOS, tickPOS } from './systems/pos.js';
+import { initPOS, tickPOS, leaveLane } from './systems/pos.js';
+import { finishCustomer, adjustMood } from './systems/shopper.js';
 import { initHR, onMinuteHR, clockOut, endBreak } from './systems/hr.js';
 import { initCRM } from './systems/crm.js';
 import { initMail, sendMail, welcomeMail, objectivesMail } from './systems/mail.js';
@@ -25,19 +26,35 @@ import { pickObjectives, computeReview, applyReview } from './systems/review.js'
 import { initModals, closeModal, tickModal, tickAction, cancelAction } from './ui/dom.js';
 import { initHUD, updateHUD, clearToasts } from './ui/hud.js';
 import { initOS, closeOS, tickOS } from './ui/os.js';
+import './ui/apps/index.ts';
 import { initInteract, updateInteract, refreshPins, currentPins, clearSpills, resolve, goto } from './ui/interact.js';
 import { initInput, updateInput } from './ui/input.js';
 import { openMenu, openHelp, openQuiz, openRCA, resetStations, closeMenu } from './ui/modals.js';
 import { initTitle, showTitle, hideTitle } from './ui/title.js';
 import { initReview, showReview, hideReview } from './ui/review.js';
+import { chance } from './core/rng.js';
+import { startCompute, compute } from './gpu/engine.ts';
+import { isSoftwareAdapter } from './gpu/webgpu.ts';
+import { initMarkets, onMinuteMarket, commitMarketDay } from './markets/market.ts';
+import { planMarketDay } from './markets/news.ts';
+import { onCompliance, wallet } from './markets/wallet.ts';
+import { initFinance, closeDay } from './fin/close.ts';
+import { onMinuteAp, onApMail } from './fin/ap.ts';
+import { onMinuteBank } from './fin/bank.ts';
+import { refreshForecast } from './fin/forecast.ts';
+import { SUPPLIERS } from './fin/purchase.ts';
+import { becMail, insiderMail, complianceMail } from './systems/mail.js';
+import { workedHours, wage } from './systems/hr.js';
 
 let last = 0;
 const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
 let pinT = 0;
 let booted = false;
+let sid = 0;   // shift id: async results (market steps, forecasts) from an earlier shift are dropped
 
 // ------------------------------------------------------------------ shift lifecycle
 function initSystems(day, mode) {
+  initMarkets(day, mode);
   initInventory(day, mode);
   initProcurement(day, mode);
   initCMMS(day, mode);
@@ -48,6 +65,13 @@ function initSystems(day, mode) {
   initMail();
   initGuide(day, mode);
   G.spills = [];
+}
+
+/** The books and the market news, after the director has planned (and seeded) the day. */
+function initBooks(day, mode) {
+  const fraudDay = mode !== 'demo' && (mode === 'quick' || day >= 3) && chance(0.4);
+  initFinance(day, mode, fraudDay);
+  planMarketDay(day, mode);
 }
 
 function resetWorld() {
@@ -65,8 +89,10 @@ function resetWorld() {
 
 function startDemo() {
   newShift(1, 'demo');
+  G.sid = ++sid;
   initSystems(1, 'demo');
   planDay(1, 'demo', 4242);
+  initBooks(1, 'demo');
   placePlayer(LANES[1].sx, LANES[1].payZ);
   PL.heading = -Math.PI / 2;
   resetStaff();
@@ -107,8 +133,11 @@ function startShift(mode) {
   document.body.classList.remove('title-mode', 'review-mode');
   const day = mode === 'career' ? CAREER.day : 3;
   newShift(day, mode);
+  G.sid = ++sid;
   initSystems(day, mode);
   planDay(day, mode);
+  initBooks(day, mode);
+  void refreshForecast();
   const objs = pickObjectives(day);
   if (mode === 'career' && day === 1) welcomeMail(); else morningMail(day, mode);
   objectivesMail(objs);
@@ -134,6 +163,8 @@ function endShift() {
   cancelAction();
   stopWalking();
   const lvTitle = level().title;
+  closeDay(false, workedHours(), wage());
+  commitMarketDay();
   const r = computeReview();
   const res = applyReview(r);
   document.body.classList.add('review-mode');
@@ -152,6 +183,7 @@ function leoRestock() {
 }
 
 function onMinute(m) {
+  onMinuteMarket(m);
   onMinuteDirector(m);
   onMinuteInventory();
   onMinuteProcurement(m);
@@ -163,10 +195,31 @@ function onMinute(m) {
     return;
   }
   onMinuteHR();
+  onMinuteAp(m);
+  onMinuteBank(m);
+  const ins = G.mkt?.insider;
+  if (ins && m === ins.from) insiderMail(ins.label, ins.until);
+  if (m % 15 === 0 && m < CFG.LAST_ENTRY) void refreshForecast();
   if (m % 60 === 0 && hasPerk('leo')) leoRestock();
   if (m === CFG.OPEN) toast('09:00: doors open. PlormMart is trading.', 'info');
   if (m === CFG.CLOSE) toast('17:00: doors locked. Finish the last shoppers, then clock out.', 'info', { pin: 'timeclock' });
+  if (m === CFG.CLOSE + 20) sweepStore();
   if (m >= CFG.AUTO_END) { toast('Dana clocked you out and sent you home.', 'info'); endShift(); }
+}
+
+/** 17:20: Dana walks out anyone still inside (a stalled register, say) so the cash-up and the close can happen. */
+function sweepStore() {
+  const left = R.customers.filter(c => !c.finished);
+  if (!left.length) return;
+  for (const c of left) {
+    G.kpi.lostSales += c.basket.reduce((s, sku) => s + P[sku].price, 0);
+    for (const sku of c.basket) returnToBack(sku, 1);
+    c.basket.length = 0;
+    adjustMood(c, -20, 'The store closed before I could pay.');
+    leaveLane(c);
+    finishCustomer(c, 'lost');
+  }
+  toast(`17:20: Dana walked out the last ${left.length > 1 ? `${left.length} shoppers` : 'shopper'}. Their baskets go back to the backroom.`, 'warn');
 }
 
 // ------------------------------------------------------------------ frame loop
@@ -228,6 +281,12 @@ function wire() {
   on('mute', () => { setMuted(!isMuted()); CAREER.settings.muted = isMuted(); saveCareer(); });
   on('menu', () => { if (G.phase === 'shift' && G.mode !== 'demo') openMenu({ onQuit: enterTitle }); });
   on('ui:quiz', id => openQuiz(id));
+  onApMail((kind, inv) => becMail(inv, SUPPLIERS[inv.sup].name));
+  onCompliance(tr => complianceMail(tr));
+  on('market:news', n => {
+    if (G.mode === 'demo' || n.id === 'N-results') return;
+    toast(`${n.inst}: ${n.head}`, 'news', { pin: 'ticker' });
+  });
   on('ui:rca', id => openRCA(id));
   on('shift:end', endShift);
   on('break:start', () => {
@@ -263,6 +322,10 @@ async function start(hot) {
     fatal('ShopPlorm needs WebGPU or WebGL 2, and this browser could not start either. Try another browser or turn on hardware acceleration.');
     return;
   }
+  // Simulations: WebGPU compute (sharing the renderer's device when it has one), else the CPU. Starts in the background.
+  const softwareGpu = gpu.backend === 'webgpu' && isSoftwareAdapter(renderer?.backend?.adapter ?? null);
+  void startCompute(gpu.device, CAREER.settings.compute === 'cpu' ? 'cpu' : 'auto', softwareGpu)
+    .then(st => { gpu.compute = st.label; emit('compute', st); });
   buildStore();
   initPlayer();
   initCustomers();
@@ -287,7 +350,7 @@ async function start(hot) {
       goto(key);
       return true;
     };
-    window.ShopPlorm = { G, R, CAREER, PL, gpu, scene, renderer: () => renderer, startShift, endShift, enterTitle, emit, useAt };
+    window.ShopPlorm = { G, R, CAREER, PL, gpu, compute, wallet, scene, renderer: () => renderer, startShift, endShift, enterTitle, emit, useAt };
   }
   enterTitle();
   requestAnimationFrame(t => {

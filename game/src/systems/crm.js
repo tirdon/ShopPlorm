@@ -5,6 +5,8 @@ import { randi, chance, pick } from '../core/rng.js';
 import { toast, sfx, changed } from '../core/bus.js';
 import { round2 } from '../core/util.js';
 import { adjustMood, finishCustomer } from './shopper.js';
+import { returnToBack } from './inventory.js';
+import { postRefund } from '../fin/close.ts';
 
 export function initCRM() { G.crm = { cases: [], feedback: [] }; }
 
@@ -63,6 +65,7 @@ export function decideCase(cs, decision, cust) {
   cs.doneAt = G.t;
   const ok = decision === cs.correct;
   if (ok) G.kpi.casesCorrect++;
+  postRefund(cs, decision, returnToBack);
   if (cust) {
     const wait = G.t - cs.createdAt;
     if (wait > 8) adjustMood(cust, -Math.min(30, (wait - 8) * 1.5), 'Long wait at the service desk.');

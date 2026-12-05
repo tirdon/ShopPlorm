@@ -9,6 +9,7 @@ import { unread } from '../systems/mail.js';
 import { csat } from '../systems/shopper.js';
 import { guideSummary, hint } from '../systems/guide.js';
 import { isMuted } from '../core/audio.js';
+import { plx } from '../markets/market.ts';
 
 const last = {};
 let el = {};
@@ -66,7 +67,7 @@ export function initHUD() {
   on('toast', addToast);
 }
 
-const ICON = { ok: 'check', crit: 'alert', warn: 'alert', info: 'dot', mail: 'mail' };
+const ICON = { ok: 'check', crit: 'alert', warn: 'alert', info: 'dot', mail: 'mail', news: 'trend' };
 function addToast({ text, kind = 'info', pin, mail }) {
   if (G.alerts) { G.alerts.unshift({ t: G.t, text, kind, pin }); if (G.alerts.length > 60) G.alerts.pop(); }
   if (G.mode === 'demo') return;
@@ -98,12 +99,16 @@ export function updateHUD() {
   const sales = money(G.kpi.revenue);
   const cs = Math.round(csat());
   const en = Math.round(G.player.energy);
-  const chips = `${sales}|${cs}|${en}|${G.kpi.custLost}`;
+  const showPlx = G.mode !== 'demo' && G.mkt?.status === 'open';
+  const idx = showPlx ? plx() : 0;
+  const dIdx = showPlx ? idx / plx(G.mkt.prevClose) - 1 : 0;
+  const chips = `${sales}|${cs}|${en}|${G.kpi.custLost}|${showPlx ? idx.toFixed(1) : ''}`;
   set('chips', chips, () => {
     el.chips.innerHTML = String(html`
       <div class="chip" title="Sales today"><span>${raw(icon('receipt'))}<em>Sales</em></span><b>${sales}</b></div>
       <div class="chip ${cs < 60 ? 'bad' : cs >= 80 ? 'good' : ''}" title="Customer satisfaction"><span>${raw(icon('star'))}<em>CSAT</em></span><b>${cs}</b></div>
-      <div class="chip energy ${en < 25 ? 'bad' : ''}" title="Your energy"><span>${raw(icon('bolt'))}<em>Energy</em></span><b>${en}%</b><i style="--w:${en}%"></i></div>`);
+      <div class="chip energy ${en < 25 ? 'bad' : ''}" title="Your energy"><span>${raw(icon('bolt'))}<em>Energy</em></span><b>${en}%</b><i style="--w:${en}%"></i></div>
+      ${showPlx ? html`<div class="chip plx" title="PlormEx PLX-8 index, change today"><span>${raw(icon('trend'))}<em>PLX-8</em></span><b>${idx.toFixed(1)}</b><small class="${dIdx >= 0 ? 'up' : 'down'}">${dIdx >= 0 ? '▲ +' : '▼ −'}${Math.abs(dIdx * 100).toFixed(2)}%</small></div>` : ''}`);
   });
   const n = unread();
   set('badge', n, v => { el.badge.hidden = !v; el.badge.textContent = v; });

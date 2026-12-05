@@ -18,6 +18,9 @@ import { clockIn, coffee } from '../systems/hr.js';
 import { startAction } from './dom.js';
 import { setPrompt } from './hud.js';
 import { closeOS, openOS } from './os.js';
+import { openCashUp, cashupDue } from './cashup.ts';
+import { bagToSafe } from '../fin/close.ts';
+import { wallet } from '../markets/wallet.ts';
 import * as M from './modals.js';
 
 const I = new Map();
@@ -54,11 +57,25 @@ export function initInteract() {
   def('itshelf', { use: USE.itshelf, label: () => 'IT supplies', act: M.openSupplies });
   def('mop', { use: USE.mop, label: () => (G.player.carry?.type === 'mop' ? 'Put the mop back' : G.player.carry ? null : 'Take the mop'), act: toggleMop });
   def('breakTable', { use: USE.breakTable, label: () => (G.hr.onBreak || G.hr.breaks.length || G.hr.clockIn == null ? null : 'Take your break'), act: M.openBreak });
+  const cashNow = () => cashupDue() && !counterCustomer();
   def('lane1', {
     use: USE.lane1,
-    label: () => (!G.lanes[1].open ? (G.t < CFG.CLOSE ? 'Open Lane 1' : 'Lane 1 register') : counterCustomer() ? 'Serve the customer' : 'Lane 1 register'),
-    act: M.openPOS,
-    prio: () => (counterCustomer() || !G.lanes[1].open ? 1 : 2),
+    label: () => (cashNow() ? 'Cash up Lane 1' : !G.lanes[1].open ? (G.t < CFG.CLOSE ? 'Open Lane 1' : 'Lane 1 register') : counterCustomer() ? 'Serve the customer' : 'Lane 1 register'),
+    act: () => (cashNow() ? openCashUp() : M.openPOS()),
+    prio: () => (counterCustomer() || !G.lanes[1].open || cashNow() ? 1 : 2),
+  });
+  const bagWaiting = () => !!G.fin?.cashup && !G.fin.bagInSafe;
+  def('safe', {
+    use: USE.safe,
+    label: () => (bagWaiting() ? 'Lock the deposit bag in the safe' : 'Office safe'),
+    act: () => { if (!bagToSafe()) toast(G.fin?.bagInSafe ? 'Today’s deposit bag is locked in the safe. The bank collects it in the morning.' : 'The safe is for the deposit bag from the cash-up after closing.', 'info'); },
+    prio: () => (bagWaiting() ? 0 : 3),
+  });
+  def('ticker', {
+    use: USE.ticker,
+    label: () => 'PlormEx ticker board',
+    act: () => openOS({ app: 'mkt', sub: wallet() ? 'wallet' : 'ex' }),
+    prio: () => 3,
   });
   def('lane2eq', { use: USE.lane2eq, label: () => 'Lane 2 equipment', act: M.openLane2, prio: () => (laneStall(2) || laneIssues(2).length ? 1 : 3) });
   def('desk', { use: USE.desk, label: () => (waitingCases().length ? 'Help the customer' : 'Service desk'), act: M.openDesk, prio: () => (waitingCases().length ? 1 : 3) });

@@ -4,6 +4,7 @@ import { G, CFG, CAREER, level, saveCareer } from '../core/state.js';
 import { toast, sfx, changed } from '../core/bus.js';
 import { fmtTime, clamp } from '../core/util.js';
 import { assetDown } from './cmms.js';
+import { postPayroll } from '../fin/close.ts';
 
 export function initHR() {
   G.hr = { clockIn: null, clockOut: null, late: 0, breaks: [], onBreak: null, coffees: 0 };
@@ -23,6 +24,7 @@ export function clockOut() {
   if (G.hr.clockIn == null || G.hr.clockOut != null) return false;
   G.hr.clockOut = G.t;
   if (G.t < CFG.CLOSE) G.kpi.earlyOut = true;
+  postPayroll(workedHours(), wage());
   sfx('beep');
   changed();
   return true;

@@ -5,14 +5,19 @@ import { seed, rand, randi, randf, pick, shuffle, weighted } from '../core/rng.j
 import { emit, toast } from '../core/bus.js';
 import { triggerFault, schedulePM } from './cmms.js';
 import { raiseIncident, raiseRequest } from './itsm.js';
-import { tutorialMail, memo, phishMail } from './mail.js';
+import { tutorialMail, memo, phishMail, omarMail } from './mail.js';
 import { makeShopper } from './shopper.js';
 import { makeCase } from './crm.js';
 import { A as ASSET } from '../data/catalog.js';
 
+/** Shoppers per hour before the rush curve. */
+export const shoppersPerHour = (day, mode) => (mode === 'demo' ? 9 : Math.min(7, 3.4 + (mode === 'quick' ? 3 : day) * 0.55));
+
 function params(day, mode) {
   if (mode === 'demo') return { cph: 9, faults: 0, incidents: 0, returns: 0, spills: 0, phish: 0, pms: 0, requests: 0 };
   const d = mode === 'quick' ? 3 : day;
+  // Day 2 is the back-office day: the floor is a little quieter
+  if (mode === 'career' && day === 2) return { cph: 3.6, faults: 1, incidents: 2, returns: 1, spills: 1, phish: 0, pms: 2, requests: 0, repeat: false, miaBreak: true };
   return {
     cph: Math.min(7, 3.4 + d * 0.55),
     faults: Math.min(4, 1 + Math.ceil(d / 2)),
@@ -28,7 +33,7 @@ function params(day, mode) {
 }
 
 // shopper arrival intensity across the day (lunch and after-work rushes)
-function rush(t) {
+export function rush(t) {
   if (t < 11.5 * 60) return 0.8;
   if (t < 13.5 * 60) return 1.45;
   if (t < 15.5 * 60) return 0.9;
@@ -56,6 +61,7 @@ export function planDay(day, mode, seedValue) {
 
   if (day === 1 && mode === 'career') tutorialPlan(add);
   else randomPlan(P, day, add);
+  if (day === 2 && mode === 'career') backOfficePlan(add);
 
   add(12 * 60, 'memo', { kind: 'break' });
   add(16 * 60 + 30, 'memo', { kind: 'close' });
@@ -77,6 +83,13 @@ function tutorialPlan(add) {
   add(15 * 60, 'request', { idx: 0 });
   add(15 * 60 + 1, 'tutorial', { key: 'reset' });
   schedulePM('F-02', 'coils', 16 * 60);
+}
+
+// Omar's notes for the Day 2 steps (GDD section 11)
+function backOfficePlan(add) {
+  const at = { hello: 8 * 60 + 51, ap: 9 * 60 + 41, bank: 10 * 60 + 6, quotes: 10 * 60 + 59, settle: 12 * 60 + 6, payrun: 13 * 60 + 30,
+    mismatch: 14 * 60 + 21, espp: 15 * 60, cashup: 17 * 60, close: 17 * 60 + 5 };
+  for (const [key, t] of Object.entries(at)) add(t, 'omar', { key });
 }
 
 function spread(n, t0, t1) {
@@ -176,6 +189,7 @@ function run(ev) {
       toast(ev.on ? 'Mia is on break: Lane 2 closed until 12:50.' : 'Mia is back on Lane 2.', ev.on ? 'warn' : 'info', { pin: ev.on ? 'lane1' : null });
       break;
     case 'tutorial': tutorialSetup(ev.key); tutorialMail(ev.key); break;
+    case 'omar': omarMail(ev.key); break;
   }
 }
 

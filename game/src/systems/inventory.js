@@ -3,6 +3,7 @@ import { PRODUCTS, P } from '../data/catalog.js';
 import { G } from '../core/state.js';
 import { randi, randf, sample } from '../core/rng.js';
 import { toast, sfx, changed } from '../core/bus.js';
+import { postShrink } from '../fin/close.ts';
 
 export function initInventory(day, mode) {
   G.inv = {};
@@ -39,6 +40,7 @@ export function pickCase(sku) {
     if (s.back > 0) {
       G.kpi.phantom++;
       toast(`Records said ${s.back} ${p.name} in the backroom, but the rack is empty. Record corrected.`, 'warn');
+      postShrink(sku, s.back, 'phantom stock, the rack was empty');
       s.back = 0;
       changed();
     }
@@ -75,6 +77,7 @@ export function spoil(sku, n = 1) {
   if (k <= 0) return 0;
   s.shelf -= k; s.spoiled += k;
   G.kpi.spoiled += k;
+  postShrink(sku, k, 'spoiled');
   changed();
   return k;
 }

@@ -8,14 +8,14 @@ import { emit, changed } from '../core/bus.js';
 let nextCust = 1;
 
 // popularity weights: staples sell more than wine
-const POP = { milk: 3, bread: 2.5, banana: 2.5, water: 2.2, cola: 2, chips: 2, apple: 1.8, eggs: 1, yogurt: 1.6, tomato: 1.5 };
+export const POP = { milk: 3, bread: 2.5, banana: 2.5, water: 2.2, cola: 2, chips: 2, apple: 1.8, eggs: 1, yogurt: 1.6, tomato: 1.5 };
 
 export function makeShopper(day, intent = 'shop') {
   const today = gameDate(day);
   const n = weighted([1, 2, 3, 4, 5, 6], k => [2, 4, 4, 3, 2, 1][k - 1]);
   const list = [];
   while (list.length < n) {
-    const p = weighted(PRODUCTS, x => POP[x.id] || 1);
+    const p = weighted(PRODUCTS, x => (POP[x.id] || 1) * (G.demandMult?.[x.id] ?? 1));
     if (!list.includes(p.id)) list.push(p.id);
   }
   const wantsAlcohol = list.some(s => P[s].age);

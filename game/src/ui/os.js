@@ -8,7 +8,9 @@ import { icon } from './icons.js';
 import { PTR, swapHTML } from './dom.js';
 import { unread, reportPhish, clickLink } from '../systems/mail.js';
 import { osa } from '../systems/inventory.js';
-import { SUPPLIERS, TRUCKS, createPO, poCost, onOrder, dockPOs } from '../systems/procurement.js';
+import { SUPPLIERS, TRUCKS, SHORT_CHANCE, createPO, nextTruck, onOrder, dockPOs } from '../systems/procurement.js';
+import { quotes, approvalLimit } from '../fin/purchase.ts';
+import { forecastFor } from '../fin/forecast.ts';
 import { activeWOs, pmsDue, orderPart } from '../systems/cmms.js';
 import { openTickets, ticketById, triage, handheldOnline, canRemoteFix, resetPassword, resolve, attemptFix, canRaiseProblem, raiseProblem, orderSupply } from '../systems/itsm.js';
 import { waitingCases } from '../systems/crm.js';
@@ -16,10 +18,11 @@ import { csat } from '../systems/shopper.js';
 import { workedHours, wage } from '../systems/hr.js';
 import { categoryScores, totalScore, gradeOf, objectiveState, osaAvg, avgWait, mttr } from '../systems/review.js';
 import { lane1Waiting, laneStall } from '../systems/pos.js';
+import { initVizTips } from './viz.ts';
 
 export const OS = {
   open: false, app: 'home', source: 'handheld',
-  sub: { cmms: 'wo', itsm: 'queue', hr: 'time' },
+  sub: /** @type {Record<string, string>} */ ({ cmms: 'wo', itsm: 'queue', hr: 'time' }),
   sel: {}, invf: 'all', kbq: '',
   po: { sku: 'cola', cases: 2, supplier: 'std' },
   tri: { id: null, impact: null, urgency: null },
@@ -27,8 +30,16 @@ export const OS = {
 };
 const APPS = [
   ['home', 'Home', 'home'], ['mail', 'Mail', 'mail'], ['inv', 'Inventory', 'box'], ['proc', 'Purchasing', 'truck'],
+  ['ledger', 'Ledger', 'book'], ['fin', 'Finance', 'bank'], ['mkt', 'Markets', 'trend'],
   ['cmms', 'Maintenance', 'wrench'], ['itsm', 'IT service', 'ticket'], ['crm', 'Customers', 'chat'], ['hr', 'People', 'person'], ['kpi', 'Performance', 'chart'],
 ];
+// Apps written as their own modules (Ledger, Finance, Markets) register here: render, actions "<app>:<cmd>", inputs.
+const EXT = {};
+export function registerApp(a) {
+  EXT[a.id] = a;
+  APP_RENDER[a.id] = a.render;
+  if (a.sub && !OS.sub[a.id]) OS.sub[a.id] = a.sub;
+}
 let el = {};
 let lastRender = 0;
 
@@ -46,6 +57,7 @@ export function initOS() {
       <main class="os-main" id="os-main" tabindex="-1"></main>
     </div>`);
   el = { os, rail: $('#os-rail'), main: $('#os-main'), net: $('#os-net'), time: $('#os-time') };
+  initVizTips(el.main);
   $('#os-close').addEventListener('click', closeOS);
   os.addEventListener('click', onClick);
   os.addEventListener('input', onInput);
@@ -117,6 +129,7 @@ function renderChrome() {
     itsm: openTickets().length,
     crm: waitingCases().length,
   };
+  for (const [id, a] of Object.entries(EXT)) badges[id] = a.badge?.() || 0;
   const rail = APPS.map(([id, name, ic]) => `<button type="button" class="rail-btn ${OS.app === id ? 'on' : ''}" data-act="app" data-app="${id}" aria-label="${name}"${OS.app === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${badges[id] ? `<i class="badge">${badges[id]}</i>` : ''}</button>`).join('');
   if (rail !== lastRail) { lastRail = rail; swapHTML(el.rail, rail); }
 }
@@ -124,7 +137,7 @@ function renderChrome() {
 // --------------------------------------------------------------- helpers
 const pill = (t, k = '') => html`<span class="pill ${k}">${t}</span>`;
 const bar = (r, k = '') => raw(`<span class="bar ${k}"><i style="--w:${Math.max(0, Math.min(100, Math.round(r * 100)))}%"></i></span>`);
-const btn = (label, act, data = {}, cls = 'btn sm', disabled = false, ic = null) =>
+const btn = (label, act, data = {}, cls = 'btn sm', disabled = false, ic = '') =>
   raw(`<button class="${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${String(v).replace(/"/g, '&quot;')}"`).join(' ')} ${disabled ? 'disabled' : ''}>${ic ? icon(ic) : ''}${String(html`${label}`)}</button>`);
 const head = (title, sub) => html`<div class="app-head"><h3>${title}</h3>${sub ? html`<p>${sub}</p>` : ''}</div>`;
 const subtabs = (app, tabs) => html`<div class="subtabs" role="tablist">${tabs.map(([k, n, c]) => html`<button role="tab" class="${OS.sub[app] === k ? 'on' : ''}" data-act="sub" data-app="${app}" data-sub="${k}">${n}${c ? html`<i>${c}</i>` : ''}</button>`)}</div>`;
@@ -132,6 +145,12 @@ const empty = t => html`<p class="empty">${t}</p>`;
 const PRIO_K = { 1: 'crit', 2: 'warn', 3: 'info', 4: 'mute' };
 const WO_K = { Emergency: 'crit', High: 'warn', Medium: 'info', Low: 'mute' };
 const locate = key => btn('Locate', 'locate', { key }, 'btn sm ghost', false, 'locate');
+/** Width available to a chart inside the current app card. */
+const chartWidth = () => Math.max(260, Math.min(760, (el.main?.clientWidth || 600) - 64));
+/** Posting in Ledger and Finance needs the back-office PC (the handheld is read-only there). */
+const canPost = () => OS.source === 'pc' && online();
+export const ui = { pill, bar, btn, head, subtabs, empty, locate, online, canPost, chartWidth, render: f => render(f) };
+
 export function slaText(t) {
   if (t.status === 'resolved') return t.resolvedAt <= t.due ? 'Met' : 'Missed';
   const left = Math.round(t.due - G.t);
@@ -197,26 +216,37 @@ const APP_RENDER = {
   },
 
   inv() {
-    const rows = PRODUCTS.map(p => ({ p, s: G.inv[p.id], oo: onOrder(p.id) }))
-      .filter(r => OS.invf === 'all' || (OS.invf === 'out' ? r.s.shelf === 0 : r.s.shelf / r.p.cap < 0.35))
-      .sort((a, b) => a.s.shelf / a.p.cap - b.s.shelf / b.p.cap);
+    const rows = PRODUCTS.map(p => ({ p, s: G.inv[p.id], oo: onOrder(p.id), f: forecastFor(p.id) }))
+      .filter(r => OS.invf === 'all' || (OS.invf === 'out' ? r.s.shelf === 0 : OS.invf === 'risk' ? (r.f?.sellOutProb ?? 0) >= 0.2 : r.s.shelf / r.p.cap < 0.35))
+      .sort((a, b) => (OS.invf === 'risk' ? (b.f?.sellOutProb ?? 0) - (a.f?.sellOutProb ?? 0) : a.s.shelf / a.p.cap - b.s.shelf / b.p.cap));
     const outN = PRODUCTS.filter(p => G.inv[p.id].shelf === 0).length;
+    const fc = G.fc;
+    const risk = f => {
+      if (!f) return '—';
+      const k = f.sellOutProb;
+      if (k < 0.2) return pill('Low', 'mute');
+      return pill(`${Math.round(k * 100)}%${f.sellOutAt != null ? ` by ${fmtTime(f.sellOutAt)}` : ''}`, k >= 0.5 ? 'crit' : 'warn');
+    };
     return html`
-      ${head('Inventory (WMS)', 'Shelf, backroom and inbound stock for every item')}
+      ${head('Inventory (WMS)', 'Shelf, backroom and inbound stock, with the demand forecast to closing time')}
       <div class="stats">
         <div><b>${pct(osa())}</b><span>On-shelf now</span></div>
         <div><b>${pct(osaAvg())}</b><span>Today’s average</span></div>
         <div class="${outN ? 'bad' : ''}"><b>${outN}</b><span>Out on shelf</span></div>
       </div>
-      <div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['low', 'Low'], ['out', 'Out']].map(([k, n]) => html`<button class="${OS.invf === k ? 'on' : ''}" data-act="invf" data-f="${k}">${n}</button>`)}</div>
+      <div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['low', 'Low'], ['out', 'Out'], ['risk', 'Sell-out risk']].map(([k, n]) => html`<button class="${OS.invf === k ? 'on' : ''}" data-act="invf" data-f="${k}">${n}</button>`)}</div>
       <div class="scroll"><table class="tbl inv">
-        <thead><tr><th>Item</th><th>Shelf</th><th class="num">Back</th><th class="num">Inbound</th><th></th></tr></thead>
-        <tbody>${rows.map(({ p, s, oo }) => html`<tr class="${s.shelf === 0 ? 'out' : s.shelf / p.cap < 0.35 ? 'low' : ''}">
+        <thead><tr><th>Item</th><th>Shelf</th><th class="num">Back</th><th class="num">To close</th><th>Sell-out</th><th></th></tr></thead>
+        <tbody>${rows.map(({ p, s, oo, f }) => html`<tr class="${s.shelf === 0 ? 'out' : s.shelf / p.cap < 0.35 ? 'low' : ''}">
           <td><span class="sw" style="--c:${p.color}"></span><b>${p.name}</b><small>${SLOT[p.id].fx}</small></td>
           <td class="shelfcell">${bar(s.shelf / p.cap, s.shelf === 0 ? 'bad' : s.shelf / p.cap < 0.35 ? 'warn' : '')}<small>${s.shelf}/${p.cap}</small></td>
-          <td class="num">${s.back}</td><td class="num">${oo || '—'}</td>
-          <td>${locate(`slot:${p.id}`)}</td></tr>`)}</tbody>
+          <td class="num">${s.back}${oo ? html`<small>+${oo} due</small>` : ''}</td>
+          <td class="num">${f ? (f.p50 === f.p90 ? `${f.p50}` : `${f.p50}–${f.p90}`) : '—'}</td>
+          <td>${risk(f)}</td>
+          <td class="acts"><button class="btn sm ghost icon-only" data-act="locate" data-key="slot:${p.id}" aria-label="Locate ${p.name}" title="Locate">${raw(icon('locate'))}</button>${f?.suggestCases ? btn(`Order ${f.suggestCases}`, 'invorder', { sku: p.id, n: f.suggestCases }, 'btn sm') : ''}</td></tr>`)}</tbody>
       </table></div>
+      ${rows.length ? '' : empty(OS.invf === 'risk' ? 'Nothing is likely to sell out before closing.' : 'Nothing in this filter.')}
+      <p class="small">${fc ? html`Forecast at ${fmtTime(fc.t)}: ${fc.scenarios.toLocaleString('en-US')} simulated rest-of-days on ${fc.engine} in ${fc.ms.toFixed(1)} ms. To close shows units sold by closing time in the middle case and on a busy (1 in 10) day; Order suggests enough cases to cover the busy day.` : 'The demand forecast runs when the shift starts and every 15 minutes.'}</p>
       <p class="tip">Backroom counts are what the records say. Receiving deliveries without counting them can leave phantom stock.</p>`;
   },
 
@@ -224,10 +254,27 @@ const APP_RENDER = {
     const left = G.proc.budget - G.proc.spent;
     const po = OS.po;
     const p = P[po.sku];
-    const cost = poCost(po.sku, po.cases, po.supplier);
-    const next = TRUCKS.find(t => t - 30 >= G.t);
+    const next = nextTruck();
+    const hold = !!G.fin?.creditHold;
+    const qs = quotes(po.sku, po.cases, next?.t ?? null);
+    const usable = qs.filter(q => q.eta != null && !(q.sup === 'std' && hold));
+    const best = usable.length ? usable.reduce((x, y) => (y.total < x.total ? y : x)) : null;
+    const sel = qs.find(q => q.sup === po.supplier) ?? qs[0];
+    const cost = sel.total / 100;
+    const limit = approvalLimit();
+    const f = forecastFor(po.sku);
+    const blocked = !online() || cost > left || (po.supplier === 'std' && (!next || hold));
+    const why = !online() ? 'No network' : cost > left ? 'Over today’s budget' : po.supplier === 'std' && hold ? 'Credit hold' : po.supplier === 'std' && !next ? 'No more trucks today' : cost > limit ? `Over your $${limit.toLocaleString('en-US')} limit: Dana approves` : 'Within your approval limit';
+    const POST = { approval: ['Waiting for Dana', 'info'], rejected: ['Rejected', 'crit'], ordered: ['Ordered', 'info'], arrived: ['At dock', 'warn'], received: ['Received', 'ok'] };
+    const score = Object.keys(SUPPLIERS).map(k => {
+      const mine = G.proc.pos.filter(o => o.supplier === k && o.status !== 'rejected' && o.status !== 'approval');
+      const came = mine.filter(o => o.status === 'arrived' || o.status === 'received');
+      const lines = came.flatMap(o => o.lines);
+      return { k, s: SUPPLIERS[k], n: mine.length, spend: mine.reduce((a, o) => a + (o.cost || 0), 0), lines: lines.length, short: lines.filter(l => l.actual < l.cases).length };
+    });
     return html`
-      ${head('Purchasing', 'Raise purchase orders against today’s budget')}
+      ${head('Purchasing', 'Request quotes, raise purchase orders and track deliveries')}
+      ${hold ? html`<div class="banner bad">${raw(icon('lock'))}<span>Plorm Distribution has the store on credit hold until the overdue invoice is paid (Finance → Pay run). Harbor Wholesale and QuickShip still deliver.</span></div>` : ''}
       <div class="card">
         <div class="budget"><span>Budget left</span><b>${money(left)}</b>${bar(left / G.proc.budget, left < 60 ? 'warn' : 'good')}</div>
         <div class="form">
@@ -235,19 +282,34 @@ const APP_RENDER = {
           <select id="po-sku" data-k="sku">${PRODUCTS.slice().sort((a, b) => G.inv[a.id].back - G.inv[b.id].back).map(x => html`<option value="${x.id}" ${x.id === po.sku ? 'selected' : ''}>${x.name} · back ${G.inv[x.id].back}</option>`)}</select>
           <label>Cases <small>(${p.caseQty} per case)</small></label>
           <div class="stepper">${btn('−', 'pocases', { d: -1 }, 'btn sm ghost')}<b>${po.cases}</b>${btn('+', 'pocases', { d: 1 }, 'btn sm ghost')}</div>
-          <label>Supplier</label>
-          <div class="seg col">${Object.entries(SUPPLIERS).map(([k, s]) => html`<button class="${po.supplier === k ? 'on' : ''}" data-act="posup" data-s="${k}"><b>${s.name}</b><small>${k === 'std' ? (next ? `Truck at ${fmtTime(next)}` : 'No more trucks today') : s.note} · ${money(poCost(po.sku, po.cases, k))}</small></button>`)}</div>
-          <div class="row-end"><span class="cost">Total <b>${money(cost)}</b></span>${btn('Submit PO', 'posubmit', {}, 'btn primary', !online() || cost > left || (po.supplier === 'std' && !next))}</div>
+          ${f ? html`<p class="small">Forecast to close: ${f.p50} sold in the middle case, ${f.p90} on a busy day. In stock and on order: ${f.stock}.${f.suggestCases ? html` Suggested: <b>${f.suggestCases} case${f.suggestCases > 1 ? 's' : ''}</b>.` : ' No order needed for today.'}</p>` : ''}
+          <label>Quotes <small>(live prices; tap a supplier to choose it)</small></label>
+          <div class="scroll"><table class="tbl quotes">
+            <thead><tr><th>Supplier</th><th class="num">Unit</th><th class="num">Freight</th><th>Arrives</th><th class="num">Total</th></tr></thead>
+            <tbody>${qs.map(q => { const s = SUPPLIERS[q.sup]; const off = q.eta == null || (q.sup === 'std' && hold); return html`<tr class="${po.supplier === q.sup ? 'sel' : ''} ${off ? 'off' : ''}">
+              <td><button class="rowbtn" data-act="posup" data-s="${q.sup}" aria-pressed="${po.supplier === q.sup}"><b>${s.name}</b><small>${s.terms} · ${Math.round((SHORT_CHANCE[q.sup] ?? 0) * 100)}% of lines arrive short${s.card ? ' · paid by card' : ''}</small></button></td>
+              <td class="num">${money(q.unit / 100)}</td><td class="num">${q.freight ? money(q.freight / 100) : '—'}</td>
+              <td>${q.sup === 'std' && hold ? 'On hold' : q.note}</td>
+              <td class="num"><b>${money(q.total / 100)}</b>${best && best.sup === q.sup ? html`<br>${pill('Best price', 'ok')}` : ''}</td></tr>`; })}</tbody>
+          </table></div>
+          <div class="row-end"><span class="cost">Total <b>${money(cost)}</b> · ${why}</span>${btn('Submit PO', 'posubmit', {}, 'btn primary', blocked)}</div>
         </div>
       </div>
       <div class="card">
         <h4>Purchase orders</h4>
         ${G.proc.pos.length ? html`<ul class="polist">${G.proc.pos.slice().reverse().map(o => html`<li>
-          <b>${o.id}</b>${pill(o.status === 'arrived' ? 'At dock' : o.status === 'received' ? 'Received' : 'Ordered', o.status === 'arrived' ? 'warn' : o.status === 'received' ? 'ok' : 'info')}
+          <b>${o.id}</b>${pill(...(POST[o.status] ?? [o.status, 'mute']))}
           <span>${o.lines.map(l => `${l.cases}× ${P[l.sku].name}`).join(', ')}</span>
-          <small>${o.note || SUPPLIERS[o.supplier].name}${o.eta && o.status === 'ordered' ? ` · due ${fmtTime(o.eta)}` : ''}${o.cost ? ` · ${money(o.cost)}` : ''}</small>
+          <small>${o.note || SUPPLIERS[o.supplier].name}${o.status === 'approval' ? ' · Dana usually answers within 20 minutes' : ''}${o.eta && o.status === 'ordered' ? ` · due ${fmtTime(o.eta)}` : ''}${o.cost ? ` · ${money(o.cost)}` : ''}</small>
           ${o.status === 'arrived' ? locate('dock') : ''}</li>`)}</ul>` : empty('No purchase orders yet.')}
-        <p class="tip">Scheduled trucks: ${TRUCKS.map(fmtTime).join(' and ')}. Standard orders must be in 30 minutes before.</p>
+        <p class="tip">Plorm Distribution comes on the scheduled trucks (${TRUCKS.map(fmtTime).join(' and ')}); orders must be in 30 minutes before. Your approval limit is $${limit.toLocaleString('en-US')}; above it, Dana decides.</p>
+      </div>
+      <div class="card">
+        <h4>Supplier scorecard, today</h4>
+        <div class="scroll"><table class="tbl">
+          <thead><tr><th>Supplier</th><th class="num">POs</th><th class="num">Spend</th><th class="num">Short lines</th></tr></thead>
+          <tbody>${score.map(r => html`<tr><td><b>${r.s.name}</b><small>${r.s.terms}</small></td><td class="num">${r.n}</td><td class="num">${money(r.spend)}</td><td class="num">${r.lines ? `${r.short} of ${r.lines}` : '—'}</td></tr>`)}</tbody>
+        </table></div>
       </div>`;
   },
 
@@ -463,6 +525,12 @@ function attention() {
 // --------------------------------------------------------------- events
 function onInput(e) {
   const t = e.target;
+  if (t.dataset.k?.includes(':')) {
+    const [app, key] = t.dataset.k.split(':');
+    EXT[app]?.input?.(key, t.value, t, e);
+    if (e.type === 'change' || t.type !== 'number') render(true);
+    return;
+  }
   if (t.dataset.k === 'sku') { OS.po.sku = t.value; render(true); }
   if (t.dataset.k === 'kbq') { OS.kbq = t.value; render(true); }
 }
@@ -486,6 +554,7 @@ function onClick(e) {
     case 'invf': OS.invf = d.f; break;
     case 'pocases': OS.po.cases = Math.max(1, Math.min(6, OS.po.cases + Number(d.d))); break;
     case 'posup': OS.po.supplier = d.s; break;
+    case 'invorder': OS.po.sku = d.sku; OS.po.cases = Math.max(1, Math.min(6, Number(d.n) || 1)); OS.app = 'proc'; el.main.scrollTop = 0; break;
     case 'posubmit': { const r = createPO(OS.po.sku, OS.po.cases, OS.po.supplier); if (!r.ok) toast(r.msg, 'warn'); break; }
     case 'orderpart': { const r = orderPart(d.part); if (!r.ok) toast(r.msg, 'warn'); break; }
     case 'osup': { const r = orderSupply(d.k); if (!r.ok) toast(r.msg, 'warn'); break; }
@@ -502,6 +571,10 @@ function onClick(e) {
     case 'prb': raiseProblem(d.ci); OS.sub.itsm = 'problems'; break;
     case 'rca': emit('ui:rca', d.id); break;
     case 'course': emit('ui:quiz', d.id); break;
+    default: {
+      const i = d.act.indexOf(':');
+      if (i > 0 && EXT[d.act.slice(0, i)]?.act?.(d.act.slice(i + 1), d, b) === false) return;
+    }
   }
   render(true);
 }

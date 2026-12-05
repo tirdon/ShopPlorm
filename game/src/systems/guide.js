@@ -2,6 +2,7 @@
 import { G, CFG } from '../core/state.js';
 import { toast, sfx } from '../core/bus.js';
 import { fmtTime } from '../core/util.js';
+import { wallet } from '../markets/wallet.ts';
 
 const done = id => G.guide?.done.includes(id);
 const woDone = asset => G.cmms.wos.some(w => w.asset === asset && w.type === 'CM' && w.status === 'done');
@@ -21,23 +22,44 @@ export const STEPS = [
   { id: 'clockout', at: CFG.CLOSE, text: 'The store is closed. Clock out at the time clock to get your review.', target: 'timeclock', check: () => G.hr.clockOut != null },
 ];
 
+const apDone = issue => G.ap?.invoices.some(i => (issue ? i.issue === issue : !i.carried && i.issue == null) && i.decision);
+const lineDone = kind => G.bank?.lines.some(l => l.kind === kind && l.action);
+
+// Day 2: the back office with Omar (GDD section 11)
+export const STEPS2 = [
+  { id: 'clock', at: 0, text: 'Clock in at the time clock in the office.', target: 'timeclock', check: () => G.hr.clockIn != null },
+  { id: 'serve', at: 540, text: 'Open Lane 1 and serve a customer.', target: 'lane1', check: () => G.kpi.lane1Txns >= 1 },
+  { id: 'ap', at: 580, text: 'An invoice is in the AP inbox: at the back-office PC, open Ledger, compare PO, receipt and invoice, then approve.', target: 'pc', app: 'ledger', check: () => apDone(null) },
+  { id: 'bank', at: 610, text: 'Yesterday’s deposit reached the bank: Finance → Bank, match it.', target: 'pc', app: 'finance', check: () => lineDone('deposit') },
+  { id: 'quotes', at: 660, text: 'Coffee is up 6%. In Purchasing, request quotes for Ground Coffee and order from the best supplier.', target: null, app: 'proc', check: () => G.proc.pos.some(p => !p.auto && p.createdAt >= 655 && p.lines.some(l => l.sku === 'coffee')) },
+  { id: 'settle', at: 730, text: 'Finance → Bank: match the card settlement and post the bank charge.', target: 'pc', app: 'finance', check: () => lineDone('settle') && lineDone('fee') },
+  { id: 'payrun', at: 810, text: 'Payment run: take the discounts that end today and pay what is overdue. Keep $2,000 in the bank.', target: 'pc', app: 'finance', check: () => G.ap.invoices.some(i => i.status === 'paid') },
+  { id: 'mismatch', at: 860, text: 'An invoice does not match its PO. Check it in the AP inbox and choose the right action.', target: 'pc', app: 'ledger', check: () => apDone('priceContract') },
+  { id: 'espp', at: 900, text: 'Visit the ticker board in the break room and join the ESPP.', target: 'ticker', check: () => !!wallet()?.espp },
+  { id: 'cashup', at: CFG.CLOSE, text: 'When the last shopper has gone, cash up Lane 1, then take the bag to the safe in the office.', target: 'lane1', check: () => !!G.fin?.cashup && G.fin.bagInSafe },
+  { id: 'close', at: CFG.CLOSE + 5, text: 'Close the day: Ledger → Close at the back-office PC.', target: 'pc', app: 'ledger', check: () => !!G.fin?.closed },
+  { id: 'clockout', at: CFG.CLOSE + 10, text: 'Clock out at the time clock to get your review.', target: 'timeclock', check: () => G.hr.clockOut != null },
+];
+
+const steps = () => (G.guide?.day === 2 ? STEPS2 : STEPS);
+
 export function initGuide(day, mode) {
   G.flags = { restockedMilk: false };
-  G.guide = mode === 'career' && day === 1 ? { done: [] } : null;
+  G.guide = mode === 'career' && (day === 1 || day === 2) ? { done: [], day } : null;
 }
 
 export function currentStep() {
   if (!G.guide) return null;
-  return STEPS.find(s => !done(s.id) && G.t >= s.at) || null;
+  return steps().find(s => !done(s.id) && G.t >= s.at) || null;
 }
 export function nextStep() {
   if (!G.guide) return null;
-  return STEPS.find(s => !done(s.id) && G.t < s.at) || null;
+  return steps().find(s => !done(s.id) && G.t < s.at) || null;
 }
 
 export function tickGuide() {
   if (!G.guide) return;
-  for (const s of STEPS) {
+  for (const s of steps()) {
     if (done(s.id) || G.t < s.at) continue;
     if (s.check()) {
       G.guide.done.push(s.id);
@@ -50,14 +72,22 @@ export function tickGuide() {
 // a free-play hint for later days: the most pressing thing right now
 export function hint() {
   if (G.hr.clockIn == null) return { text: 'Clock in at the time clock in the office.', target: 'timeclock' };
-  if (G.t >= CFG.CLOSE && G.hr.clockOut == null) return { text: 'Store closed. Clock out at the time clock for your review.', target: 'timeclock' };
+  if (G.t >= CFG.CLOSE && G.hr.clockOut == null) {
+    if (G.fin?.scored && !G.fin.closed) {
+      if (!G.fin.cashup) return { text: 'Store closed. When the last shopper has gone, cash up Lane 1.', target: 'lane1' };
+      if (!G.fin.bagInSafe) return { text: 'Take the deposit bag to the safe in the office.', target: 'safe' };
+      return { text: 'Close the day at the back-office PC: Ledger → Close.', target: 'pc' };
+    }
+    return { text: 'Store closed. Clock out at the time clock for your review.', target: 'timeclock' };
+  }
   return null;
 }
 
 export function guideSummary() {
   const s = currentStep();
-  if (s) return { text: s.text, target: s.target, app: s.app, step: STEPS.indexOf(s) + 1, total: STEPS.length };
+  const list = steps();
+  if (s) return { text: s.text, target: s.target, app: s.app, step: list.indexOf(s) + 1, total: list.length };
   const n = nextStep();
-  if (n) return { text: `Nice work. Keep the store running; next task at ${fmtTime(n.at)}. Tip: 2× speed skips quiet stretches.`, target: null, step: STEPS.indexOf(n), total: STEPS.length, waiting: true };
+  if (n) return { text: `Nice work. Keep the store running; next task at ${fmtTime(n.at)}. Tip: 2× speed skips quiet stretches.`, target: null, step: list.indexOf(n), total: list.length, waiting: true };
   return null;
 }

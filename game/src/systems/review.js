@@ -6,6 +6,8 @@ import { sample } from '../core/rng.js';
 import { csat } from './shopper.js';
 import { workedHours, wage } from './hr.js';
 import { dockPOs } from './procurement.js';
+import { accountingScore, financeScore, buyIndex } from '../fin/close.ts';
+import { paySlip, payday, netWorth, wallet } from '../markets/wallet.ts';
 
 const K = () => G.kpi;
 export const osaAvg = () => (K().osaSamples ? K().osaSum / K().osaSamples : 1);
@@ -26,10 +28,15 @@ const POOL = {
   wait: () => ({ text: 'Keep the average checkout wait under 6 min', value: () => avgWait(), target: 6, hi: false, fmt: v => `${v.toFixed(1)} min` }),
   receive: () => ({ text: 'Receive every delivery the day it arrives', value: () => dockPOs().length + G.proc.pos.filter(p => p.status === 'ordered' && p.eta && p.eta < G.t).length, target: 0, hi: false, fmt: v => `${v} waiting` }),
   mttr: () => ({ text: 'Fix breakdowns in 30 min or less on average', value: () => mttr(), target: 30, hi: false, fmt: v => `${Math.round(v)} min` }),
+  close: () => ({ text: 'Close the day yourself with no open items', value: () => (G.fin?.closed ? G.fin.closed.openItems.length + (G.fin.closed.byPlayer ? 0 : 1) : 99), target: 0, hi: false, fmt: v => (v >= 99 ? 'not closed yet' : v ? `${v} open` : 'clean close') }),
+  discounts: () => ({ text: 'Capture every early-payment discount that ends today', value: () => (G.ap?.invoices ?? []).filter(i => i.sup === 'std' && i.discIn === 0 && i.status !== 'paid' && i.status !== 'rejected').length, target: 0, hi: false, fmt: v => (v ? `${v} not paid yet` : 'all taken') }),
+  buyBelow: () => ({ text: 'Buy below the day’s average market price', value: () => buyIndex() ?? 1, target: 1, hi: false, fmt: v => `${v <= 1 ? '' : '+'}${((v - 1) * 100).toFixed(1)}% vs average` }),
 };
 
 export function pickObjectives(day) {
-  const keys = day === 1 ? ['lane1', 'csat', 'safety'] : ['lane1', ...sample(['csat', 'osa', 'sla', 'pm', 'wait', 'receive', 'mttr', 'safety'], 2)];
+  const keys = day === 1 ? ['lane1', 'csat', 'safety']
+    : day === 2 && G.mode === 'career' ? ['lane1', 'close', 'discounts']
+    : ['lane1', ...sample(['csat', 'osa', 'sla', 'pm', 'wait', 'receive', 'mttr', 'safety', 'close', 'discounts', 'buyBelow'], 2)];
   G.objectives = keys.map(k => ({ key: k, ...POOL[k](day) }));
   return G.objectives;
 }
@@ -56,15 +63,21 @@ export function categoryScores() {
   const it = clamp(slaRate() * 70 + triage * 20 + ftf * 10 - k.phishClicked * 20 - k.wrongReset * 15 + k.problemsFixed * 5 + k.phishReported * 5, 0, 100);
   const wrongCases = k.cases - k.casesCorrect - k.casesAbandoned - G.crm.cases.filter(c => c.status === 'waiting').length;
   const comp = clamp(100 - k.ageSoldMinor * 25 - k.ageWrongRefuse * 6 - Math.max(0, wrongCases) * 10 - k.casesAbandoned * 8
-    - Math.min(30, k.late * 1.5) - (G.day > 1 && !k.breakTaken ? 10 : 0) - (k.earlyOut ? 15 : 0) - k.slips * 8, 0, 100);
-  return [
-    { key: 'cust', name: 'Customer satisfaction', w: 25, s: custScore },
-    { key: 'pos', name: 'Checkout (POS)', w: 15, s: checkout },
-    { key: 'wms', name: 'Shelves & stock (WMS)', w: 15, s: shelves },
-    { key: 'cmms', name: 'Maintenance (CMMS)', w: 15, s: maint },
-    { key: 'itsm', name: 'IT service (ITSM)', w: 15, s: it },
-    { key: 'comp', name: 'Compliance & HR', w: 15, s: comp },
+    - Math.min(30, k.late * 1.5) - (G.day > 1 && !k.breakTaken ? 10 : 0) - (k.earlyOut ? 15 : 0) - k.slips * 8 - (k.insider || 0) * 40, 0, 100);
+  const cats = [
+    { key: 'cust', name: 'Customer satisfaction', w: 20, s: custScore },
+    { key: 'pos', name: 'Checkout (POS)', w: 12, s: checkout },
+    { key: 'wms', name: 'Shelves & stock (WMS)', w: 12, s: shelves },
+    { key: 'cmms', name: 'Maintenance (CMMS)', w: 12, s: maint },
+    { key: 'itsm', name: 'IT service (ITSM)', w: 12, s: it },
+    { key: 'comp', name: 'Compliance & HR', w: 12, s: comp },
   ];
+  // Day 1 of a career leaves the back office out
+  if (G.fin?.scored) {
+    cats.push({ key: 'acct', name: 'Accounting & close', w: 10, s: accountingScore().s });
+    cats.push({ key: 'fin', name: 'Finance & purchasing', w: 10, s: financeScore().s });
+  }
+  return cats;
 }
 
 export const totalScore = cats => cats.reduce((s, c) => s + c.s * c.w, 0) / cats.reduce((s, c) => s + c.w, 0);
@@ -90,7 +103,14 @@ export function computeReview() {
     ['Service desk cases by policy', `${k.casesCorrect}/${k.cases}`], ['ID checks', `${k.ageChecks}${k.ageSoldMinor ? `, ${k.ageSoldMinor} breach` : ''}`],
     ['Minutes late', k.late],
   ];
-  return { cats, total, grade, objs, xp, hours, base, bonus, pay: round2(base + bonus), lines, wage: wage() };
+  if (G.fin?.scored) {
+    for (const l of [...accountingScore().lines, ...financeScore().lines]) lines.push([l.label, l.value]);
+  }
+  if (k.insider) lines.push(['Insider-dealing violations', k.insider]);
+  const pay = round2(base + bonus);
+  const slip = paySlip(pay);
+  const w = wallet();
+  return { cats, total, grade, objs, xp, hours, base, bonus, pay, lines, wage: wage(), slip, books: G.fin?.closed ?? null, worth: w ? netWorth(w) + slip.net : null, espp: !!w?.espp };
 }
 
 export function applyReview(r) {
@@ -98,7 +118,8 @@ export function applyReview(r) {
   const before = levelIndex();
   CAREER.xp += r.xp;
   CAREER.totalPay = round2((CAREER.totalPay || 0) + r.pay);
-  CAREER.history.push({ day: G.day, score: Math.round(r.total), grade: r.grade, pay: r.pay, xp: r.xp, sales: round2(G.kpi.revenue) });
+  CAREER.history.push({ day: G.day, score: Math.round(r.total), grade: r.grade, pay: r.pay, xp: r.xp, sales: round2(G.kpi.revenue), net: r.books ? r.books.pnl.net : null });
+  payday(r.slip);
   CAREER.day = G.day + 1;
   saveCareer();
   const after = levelIndex();

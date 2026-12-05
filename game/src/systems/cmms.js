@@ -3,6 +3,7 @@ import { ASSETS, A, FAULTS, PMS, PARTS, STEP_TEXT, BAD_STEPS, SAFETY_STEPS } fro
 import { G, nextId, hasPerk } from '../core/state.js';
 import { randi, pick, shuffle, sample } from '../core/rng.js';
 import { toast, sfx, changed } from '../core/bus.js';
+import { postCardSpend } from '../fin/close.ts';
 import { fmtTime, clamp } from '../core/util.js';
 import { spoil } from './inventory.js';
 
@@ -142,6 +143,7 @@ export function orderPart(part) {
   const cost = PARTS[part].cost;
   if (cost > G.proc.budget - G.proc.spent) return { ok: false, msg: 'Over budget.' };
   G.proc.spent += cost;
+  postCardSpend(6100, cost, `Express part: ${PARTS[part].name}`);
   const eta = G.t + 45;
   G.cmms.partOrders.push({ part, eta });
   toast(`Express part ordered: ${PARTS[part].name}, arriving ${fmtTime(eta)}`, 'ok');

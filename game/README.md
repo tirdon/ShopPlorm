@@ -31,12 +31,18 @@ Browsers do not run the game from `file://`; use the dev server or serve a build
 
 The store is drawn with three.js `WebGPURenderer`. It uses **WebGPU** where the browser offers it and can draw with it, and falls back to **WebGL 2** otherwise. The game checks this at start-up, because some drivers offer WebGPU but cannot present it. For testing, `?webgpu` skips the check and `?webgl2` forces WebGL 2.
 
+### GPU compute
+
+The market (65,536 trading agents), price-cap and risk Monte Carlo (16,384 paths) and demand forecast (8,192 scenarios) run as WGSL compute shaders when WebGPU is available, even if the 3D view fell back to WebGL 2. Without WebGPU, the same algorithms run in TypeScript with fewer agents and paths. **PlormOS → Markets → Compute** shows which engine is running. To compare the GPU with the CPU on your machine, open <http://localhost:3000/gpu-check> while the dev server runs.
+
 ## How to play
 
-- **Start Day 1: onboarding** walks you through every system, one step at a time. **Quick shift** drops you into a busy day without touching your career.
+- **Start Day 1: onboarding** walks you through the shop floor, one step at a time. **Day 2** does the same for the back office with Omar from Finance. **Quick shift** drops you into a busy day without touching your career.
 - Your shift runs 08:50 to 17:00. One real second is one store minute; time slows to a quarter while a screen is open.
 - Floating tags over the store show what needs you. Click a tag (or use **Show me** on the guide card) to walk there.
-- Clock out after 17:00 for your review. Better reviews earn XP, promotions, higher wages and perks.
+- Ledger and Finance only post from the **back-office PC** in the office, and only while the office network is up.
+- After 17:00: cash up Lane 1 (a blind count of the drawer), lock the deposit bag in the office safe, close the day at the PC, then clock out for your review. Better reviews earn XP, promotions, higher wages, a bigger approval limit and perks.
+- Your net pay goes into a wallet that starts with $300. Trade PlormEx stocks and join the ESPP in **PlormOS → Markets → My wallet**, or at the ticker board in the break room. Do not trade on confidential mail from Dana: that is insider dealing.
 
 | Action | Keyboard and mouse | Touch |
 |---|---|---|
@@ -47,20 +53,25 @@ The store is drawn with three.js `WebGPURenderer`. It uses **WebGPU** where the 
 | Pause / fast-forward | P / F | Clock buttons |
 | Close a screen, pause menu | Esc | ✕ |
 
-Progress (day, XP, level, certificates) is saved in your browser's local storage. **Reset career** is on the title screen.
+Progress (day, XP, level, certificates, wallet, holdings and the market) is saved in your browser's local storage. **Reset career** is on the title screen.
 
 ## Project layout
 
 ```
 index.html        page shell and loading screen
+gpu-check.html    GPU against CPU comparison of the compute kernels (/gpu-check on the dev server)
 css/game.css      interface styles
 scripts/          Bun scripts: dev server, build, static preview server
 src/main.js       boot, shift lifecycle and frame loop
 src/core/         game state, event bus, procedural audio, seeded RNG, helpers
 src/data/         catalog (products, assets, IT items, staff, policy, levels) and store layout
 src/systems/      pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
-src/world/        three.js scene and renderer, store builder, models, navigation, player, customers, staff, floating tags
-src/ui/           HUD, PlormOS apps, station screens, interactions, input, title and review screens
+src/fin/          ledger and chart of accounts, AP and three-way match, bank, purchase quotes, forecast, treasury, close
+src/markets/      commodity and stock instruments, the agent market, news, wallet and compliance
+src/gpu/          WebGPU device, WGSL kernels, GPU and CPU engines, shared PCG random numbers
+src/world/        three.js scene and renderer, store builder (safe, ticker board), models, navigation, player, customers, staff, tags
+src/ui/           HUD, PlormOS, station screens, cash-up counter, charts, interactions, input, title and review screens
+src/ui/apps/      Ledger, Finance and Markets apps
 tests/            bun test suites
 ```
 
@@ -70,6 +81,8 @@ Open the page with `?debug` (for example `http://localhost:3000/?debug`) to expo
 
 - `ShopPlorm.G`: the live shift state (set `ShopPlorm.G.speed = 10` to fast-forward).
 - `ShopPlorm.gpu`: which graphics API is drawing (`webgpu` or `webgl2`) and why it fell back, if it did.
+- `ShopPlorm.compute`: which compute engine runs the simulations, with its sizes and last timings.
+- `ShopPlorm.wallet()`: your wallet, holdings and trades.
 - `ShopPlorm.startShift('career' | 'quick')`, `ShopPlorm.endShift()`, `ShopPlorm.enterTitle()`.
 - `ShopPlorm.useAt('lane1')`: teleport to a station and use it (`timeclock`, `rack1`, `dock`, `parts`, `itshelf`, `desk`, `F-01`, `slot:milk`…).
 

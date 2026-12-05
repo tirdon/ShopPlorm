@@ -6,11 +6,14 @@ import { G, R } from '../core/state.js';
 import { mat, uniqueMat, box, cyl, sph, at, grp, signPlane, signTexture, tileTexture, speckleTexture, plankTexture, stripeTexture, productGeo, productHeight, canvasTex, FONT } from './models.js';
 import { blockRect } from './nav.js';
 import { scene } from './scene.js';
+import { STOCKS, COMMODITIES, IDX } from '../markets/instruments.ts';
+import { plx, changeToday } from '../markets/market.ts';
 
 const BRAND = '#ff4b2b', TAG = '#ffd60a', INK = '#17171c', METAL = '#e9e6e0', DARK = '#3a3d45';
 export const S = {
   root: new THREE.Group(), slots: {}, assets: {}, cis: {}, lanes: {}, pickables: [],
   fadeWalls: [], door: null, truck: null, mop: null, belts: {}, beacon: null, spills: new THREE.Group(),
+  safe: null, ticker: null,
 };
 
 const tag = (obj, use) => { obj.userData.use = use; S.pickables.push(obj); return obj; };
@@ -484,7 +487,87 @@ const BUILDERS = {
     g.add(at(box(f.w, 1.8, f.d, '#f4f6f8'), 0, 0.9, 0));
     g.add(at(box(0.03, 0.5, 0.04, '#9aa5b1'), f.w / 2 - 0.12, 1.2, f.d / 2 + 0.02));
   },
+  safe(f, g) {
+    const steel = '#4a4f58';
+    g.add(at(box(f.w, 0.95, f.d, steel, { metal: 0.35, rough: 0.45 }), 0, 0.475, 0));
+    g.add(at(box(f.w - 0.1, 0.84, 0.03, '#5d636e', { metal: 0.4, rough: 0.4 }), 0, 0.475, f.d / 2 + 0.015));
+    const dial = cyl(0.085, 0.085, 0.04, '#c9ccd2', 20, { metal: 0.6, rough: 0.3 });
+    dial.rotation.x = Math.PI / 2;
+    g.add(at(dial, -0.07, 0.56, f.d / 2 + 0.05));
+    g.add(at(box(0.035, 0.22, 0.05, '#c9ccd2', { metal: 0.6, rough: 0.3 }), 0.19, 0.46, f.d / 2 + 0.05));
+    const lamp = led(OK_C);
+    at(lamp, 0.19, 0.78, f.d / 2 + 0.04);
+    g.add(lamp);
+    S.safe = { led: lamp };
+    tag(g, 'safe');
+  },
+  ticker(f, g) {
+    const W = 1024, H = 320;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const h = f.w * H / W;
+    g.add(at(box(f.w + 0.1, h + 0.1, 0.06, '#1b1d22'), 0, 2.48, 0));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(f.w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    at(scr, 0, 2.48, 0.031);
+    g.add(scr);
+    S.ticker = { canvas, tex, key: '' };
+    drawTicker();
+    tag(g, 'ticker');
+  },
 };
+
+// The PlormEx board in the break room: the PLX-8 index, the eight stocks and the five commodity indices.
+function drawTicker() {
+  const T = S.ticker;
+  if (!T) return;
+  const g = T.canvas.getContext('2d');
+  const W = T.canvas.width, H = T.canvas.height;
+  g.fillStyle = '#0d0e11'; g.fillRect(0, 0, W, H);
+  const m = G.mkt;
+  const UP = '#3ddc84', DOWN = '#ff6b5e', FLAT = '#b9bbc2', INKL = '#f4f1ea';
+  g.textBaseline = 'middle';
+  // header
+  g.fillStyle = '#ff4b2b'; g.fillRect(0, 0, W, 58);
+  g.fillStyle = '#ffffff'; g.font = `900 34px ${FONT}`; g.textAlign = 'left';
+  g.fillText('PlormEx', 22, 30);
+  if (!m) { g.fillStyle = FLAT; g.font = `700 30px ${FONT}`; g.fillText('Waiting for the market feed', 22, 150); T.tex.needsUpdate = true; return; }
+  const idx = plx(), prev = plx(m.prevClose), d = idx / prev - 1;
+  const arrow = c => (Math.abs(c) < 0.00005 ? '■' : c > 0 ? '▲' : '▼');
+  g.font = `700 30px ${FONT}`;
+  g.fillText(`PLX-8  ${idx.toFixed(1)}  ${arrow(d)} ${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(2)}%`, 190, 30);
+  g.textAlign = 'right';
+  g.font = `800 26px ${FONT}`;
+  g.fillText(m.status === 'open' ? 'OPEN' : m.status === 'pre' ? 'OPENS 09:00' : 'CLOSED', W - 22, 30);
+  // stocks: two rows of four
+  const cell = (x, y, id, decimals) => {
+    const i = IDX[id];
+    const c = changeToday(i);
+    g.textAlign = 'left';
+    g.fillStyle = INKL; g.font = `800 30px ${FONT}`;
+    g.fillText(id, x, y);
+    g.font = `600 28px ui-monospace, Menlo, Consolas, monospace`;
+    g.fillText(m.px[i].toFixed(decimals), x + 108, y);
+    g.fillStyle = Math.abs(c) < 0.00005 ? FLAT : c > 0 ? UP : DOWN;
+    g.font = `700 24px ui-monospace, Menlo, Consolas, monospace`;
+    g.fillText(`${arrow(c)}${c >= 0 ? '+' : '−'}${Math.abs(c * 100).toFixed(1)}%`, x + 108, y + 30);
+  };
+  STOCKS.forEach((s, k) => cell(22 + (k % 4) * 252, 98 + Math.floor(k / 4) * 82, s.id, 2));
+  // commodities crawl line
+  g.fillStyle = '#1f2228'; g.fillRect(0, H - 62, W, 62);
+  g.font = `700 23px ${FONT}`; g.textAlign = 'left';
+  let x = 22;
+  for (const c of COMMODITIES) {
+    const i = IDX[c.id], ch = changeToday(i);
+    g.fillStyle = FLAT; g.fillText(c.id, x, H - 31); x += g.measureText(c.id).width + 8;
+    g.fillStyle = Math.abs(ch) < 0.00005 ? FLAT : ch > 0 ? UP : DOWN;
+    const t = `${arrow(ch)}${Math.abs(ch * 100).toFixed(1)}%`;
+    g.fillText(t, x, H - 31); x += g.measureText(t).width + 26;
+  }
+  T.tex.needsUpdate = true;
+}
 
 function tempTexture(text, alarm = false) {
   return canvasTex(128, 52, (g, w, h) => {
@@ -663,7 +746,7 @@ function blockNav() {
   // dock door is closed for walking
   blockRect(DOCK_DOOR.x - 0.12, DOCK_DOOR.z0, DOCK_DOOR.x + 0.12, DOCK_DOOR.z1, 0.25);
   for (const f of FIX) {
-    if (f.type === 'dock' || f.type === 'timeclock' || f.type === 'panel') continue;
+    if (f.type === 'dock' || f.type === 'timeclock' || f.type === 'panel' || f.type === 'ticker') continue;
     blockRect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2, 0.28);
   }
   // outside: keep shoppers off the cars and the building's back yard
@@ -677,6 +760,11 @@ let blink = 0;
 export function updateStore(dt, worldDt, camPos, playerPos) {
   blink += dt;
   const on = Math.sin(blink * 8) > 0;
+  if (S.ticker) {
+    const key = G.mkt ? `${G.mkt.status}|${G.mkt.seed}|${Math.floor(G.t)}` : '';
+    if (key !== S.ticker.key) { S.ticker.key = key; drawTicker(); }
+  }
+  if (S.safe) setLed(S.safe.led, G.fin?.cashup && !G.fin.bagInSafe ? (on ? WARN_C : '#553a00') : OK_C);
   if (G.inv) for (const sku in S.slots) {
     const s = S.slots[sku];
     const n = Math.max(0, Math.min(s.max, G.inv[sku]?.shelf ?? 0));

@@ -4,6 +4,7 @@ import { STORE, LEVELS } from '../data/catalog.js';
 import { html, raw, money, fmtDate, gameDate, $ } from '../core/util.js';
 import { icon } from './icons.js';
 import { sfx } from '../core/bus.js';
+import { fmt } from '../fin/money.ts';
 
 let el = null;
 let H = {};
@@ -21,7 +22,9 @@ const TIP = {
   wms: 'Restock empty shelves early, and count every delivery line before you post it.',
   cmms: 'Fix breakdowns fast, lock out before you touch anything, and do PMs before they are due.',
   itsm: 'Triage by impact × urgency, fix within the SLA, report phishing, and raise problems for repeat failures.',
-  comp: 'Check IDs, follow the returns policy, clock in by 09:00, take your break, and mop spills fast.',
+  comp: 'Check IDs, follow the returns policy, clock in by 09:00, take your break, mop spills fast, and never trade on inside information.',
+  acct: 'Match every invoice against its PO and receipt, count the drawer carefully, reconcile the bank, and close the day yourself.',
+  fin: 'Pay Plorm Distribution within 10 days for the 2% discount, never pay late, keep $2,000 in the bank, and buy when the market is cheap.',
 };
 
 export function initReview(handlers) {
@@ -55,11 +58,24 @@ export function showReview(r, res, levelTitle) {
       <ul class="rc-obj">${r.objs.map(o => html`<li class="${o.done ? 'ok' : ''}">${raw(icon(o.done ? 'check' : 'x'))}<span>${o.text}</span><b>${o.label}</b></li>`)}</ul>
       <h3>Shift log</h3>
       <dl class="rc-lines">${r.lines.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
-      <h3>Pay</h3>
+      ${r.books ? html`<h3>Store P&amp;L today</h3>
+      <dl class="rc-lines rc-pnl">
+        <dt>Net sales</dt><dd>${fmt(r.books.pnl.netSales)}</dd>
+        <dt>Cost of goods and shrink</dt><dd>${fmt(-r.books.pnl.cogs)}</dd>
+        <dt>Gross margin (${Math.round(r.books.pnl.grossMargin * 100)}%)</dt><dd>${fmt(r.books.pnl.gross)}</dd>
+        <dt>Operating costs</dt><dd>${fmt(-r.books.pnl.opex)}</dd>
+        <dt>Discounts, caps and fees</dt><dd>${fmt(r.books.pnl.other, { sign: true })}</dd>
+        <dt class="tot">Net result</dt><dd class="tot">${fmt(r.books.pnl.net)}</dd>
+      </dl>` : ''}
+      <h3>Pay slip</h3>
       <dl class="rc-lines">
         <dt>${r.hours.toFixed(2)} h × ${money(r.wage)}</dt><dd>${money(r.base)}</dd>
         <dt>Performance bonus</dt><dd>${money(r.bonus)}</dd>
-        <dt class="tot">Total</dt><dd class="tot">${money(r.pay)}</dd>
+        <dt>Gross pay</dt><dd>${money(r.pay)}</dd>
+        <dt>Withholding (15%)</dt><dd>${fmt(-r.slip.withholding)}</dd>
+        ${r.slip.espp ? html`<dt>ESPP: ${r.slip.esppShares.toFixed(3)} PLRM at $${r.slip.esppPrice.toFixed(2)}</dt><dd>${fmt(-r.slip.espp)}</dd>` : ''}
+        <dt class="tot">${career ? 'Net pay to your wallet' : 'Net pay'}</dt><dd class="tot">${fmt(r.slip.net)}</dd>
+        ${career && r.worth != null ? html`<dt>Your net worth</dt><dd>${fmt(r.worth)}</dd>` : ''}
       </dl>
       ${career ? html`<p class="rc-xp">+${r.xp} XP${res.levelUp ? html` · <b>Promoted to ${res.level.title}!</b> ${res.level.perkText}` : ''}</p>`
         : html`<p class="rc-xp">Quick shifts do not count towards your career.</p>`}

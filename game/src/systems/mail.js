@@ -23,6 +23,8 @@ const DANA = 'Dana Reyes <dana.reyes@plormmart.com>';
 const HR = 'People Team <people@plormmart.com>';
 const IT = 'IT Service Desk <servicedesk@plormmart.com>';
 const MIA = 'Mia Santos <mia.santos@plormmart.com>';
+export const OMAR = 'Omar Haddad <omar.haddad@plormmart.com>';
+const COMPLIANCE = 'Compliance Office <compliance@plormmart.com>';
 
 export function welcomeMail() {
   sendMail({
@@ -90,6 +92,93 @@ export const TUTORIAL_MAILS = {
 };
 export function tutorialMail(key) { sendMail({ ...TUTORIAL_MAILS[key], tag: `tut-${key}` }); }
 
+// Day 2: Omar from Finance shows you the back office.
+export const OMAR_MAILS = {
+  hello: {
+    subject: 'Back office day: I’m your guide today', silent: true,
+    body: ['Hi, I’m Omar from Finance. Today you learn the other half of the store: the money.',
+      'Everything you do on the floor already posts to the ledger: every sale, every case of milk, every refund. PlormOS → Ledger shows the journal.',
+      'Posting in Ledger and Finance needs the back-office PC in the office. Your handheld shows them read-only.'],
+  },
+  ap: {
+    subject: 'Your first supplier invoice (three-way match)',
+    body: ['Plorm Distribution invoiced yesterday’s delivery. Open PlormOS → Ledger → AP inbox at the back-office PC.',
+      'Compare three documents: what we ordered (PO), what we received (goods receipt) and what they bill (invoice).',
+      'If all three agree, approve it. Approved invoices join the payment run.'],
+  },
+  bank: {
+    subject: 'Yesterday’s takings reached the bank',
+    body: ['The cash deposit from yesterday’s cash-up is on the bank statement now. Finance → Bank.',
+      'The ledger already holds it as a deposit in transit, so the right action is to match it. Post only what the ledger does not have yet; flag what nobody recognises.'],
+  },
+  quotes: {
+    subject: 'Coffee just jumped: buy smart',
+    body: ['Frost in the coffee regions: the COFFEE index is up about 6%. Markets → Commodities shows it live.',
+      'Ground coffee runs low by the afternoon. In Purchasing, request quotes: Plorm Distribution fixed its price at 09:00 and passes on only half of market moves, Harbor Wholesale prices live, QuickShip is fast and dear.',
+      'Order from the best quote for what you need, and mind your approval limit.'],
+  },
+  settle: {
+    subject: 'Card money and a bank charge',
+    body: ['At 12:00 the card processor paid out the morning’s card takings, less its 1.8% fee: match that line.',
+      'The monthly service charge is on the statement too. The ledger does not have it yet, so post it.'],
+  },
+  payrun: {
+    subject: 'Payment run before 15:00',
+    body: ['Finance → Payments lists the approved invoices. Plorm Distribution gives 2% off if we pay within 10 days: take every discount that ends today.',
+      'Pay anything overdue, too. Keep at least $2,000 in the bank, and remember the bank’s cutoff is 15:00.'],
+  },
+  mismatch: {
+    subject: 'This one does not match',
+    body: ['A new invoice is in the AP inbox and something is off. Check price and quantity line by line against the PO and the receipt.',
+      'Contract prices are contract prices: if the price is over by more than 2%, dispute it. Short deliveries get short-paid. Duplicates get rejected.'],
+  },
+  espp: {
+    subject: 'Own a piece of the company',
+    body: ['The ticker board in the break room shows PlormEx live, PLRM included. The store’s results move our share price.',
+      'Join the employee share plan (ESPP) there: 10% of your gross pay buys PLRM at 15% below the closing price, every pay day.',
+      'One rule matters more than any other: never trade on confidential information.'],
+  },
+  cashup: {
+    subject: 'Cash-up, then the safe',
+    body: ['Doors are locked. When the last shopper is gone, use Lane 1 to count the drawer: count each note and coin.',
+      'The drawer should hold the $150 float plus cash sales, less cash refunds. Post the count, then carry the deposit bag to the safe in the office.'],
+  },
+  close: {
+    subject: 'Close the day',
+    body: ['Last step: Ledger → Close at the back-office PC. The checklist shows anything still open.',
+      'Closing produces the trial balance, the P&L and the balance sheet, and moves today’s profit into retained earnings. Then clock out.'],
+  },
+};
+export function omarMail(key) { sendMail({ from: OMAR, ...OMAR_MAILS[key], tag: `omar-${key}` }); }
+
+/** A business-email-compromise attempt that goes with a supplier invoice. */
+export function becMail(inv, supplierName) {
+  sendMail({
+    from: `${supplierName} Accounts <${inv.bankChange.from}>`, kind: 'bec', inv: inv.id,
+    subject: `URGENT: new bank details for invoice ${inv.ref}`,
+    body: [`Please note we have changed banks. Pay invoice ${inv.ref} and all future invoices to account ${inv.bankChange.acct}.`,
+      'Our old account is closed and payments to it will be returned. Please update your records today.',
+      'Kind regards, Accounts Receivable'],
+  });
+}
+
+export function insiderMail(label, until) {
+  sendMail({
+    from: DANA, kind: 'confidential', subject: 'CONFIDENTIAL: do not forward',
+    body: [`Strictly between us until the announcement at ${fmtTime(until)}: ${label}.`,
+      'Head office wants store managers ready for questions from staff. You are on the insider list from now on.',
+      'Insider list means: no trading in the companies involved until the news is public.'],
+  });
+}
+
+export function complianceMail(tr) {
+  sendMail({
+    from: COMPLIANCE, kind: 'normal', subject: `Your ${tr.ticker} trade was reversed`,
+    body: [`You traded ${tr.ticker} while on the insider list for confidential news about it. That is insider dealing.`,
+      `The trade has been cancelled and a fine of $${(tr.fine / 100).toFixed(2)} taken from your account. This goes on your review.`],
+  });
+}
+
 export function memo(kind) {
   if (kind === 'break') sendMail({ from: HR, subject: 'Reminder: take your break', body: ['Shifts over six hours include a 30-minute break between 11:00 and 15:00.', 'Use the table in the break room. The coffee machine is next to it.'] });
   if (kind === 'close') sendMail({ from: DANA, subject: 'Closing at 17:00', body: ['Doors lock at 17:00. Finish the shoppers in store, then clock out at the time clock.'] });
@@ -113,6 +202,10 @@ export function reportPhish(m) {
   if (m.kind === 'phish') {
     G.kpi.phishReported++;
     toast('Reported. IT blocked the sender and thanked you.', 'ok');
+    sfx('success');
+  } else if (m.kind === 'bec') {
+    G.kpi.phishReported++;
+    toast('Reported. IT confirms a look-alike domain: report that invoice as fraud in Ledger → AP inbox.', 'ok');
     sfx('success');
   } else {
     toast('Reported, but that one was genuine. No harm done.', 'info');

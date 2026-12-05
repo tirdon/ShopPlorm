@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 
 export const pill = (t, k = '') => html`<span class="pill ${k}">${t}</span>`;
 export const bar = (r, k = '') => raw(`<span class="bar ${k}"><i style="--w:${Math.max(0, Math.min(100, Math.round(r * 100)))}%"></i></span>`);
-export function btn(label, act, data = {}, cls = 'btn', disabled = false, ic = null) {
+export function btn(label, act, data = {}, cls = 'btn', disabled = false, ic = '') {
   const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
   return raw(`<button type="button" class="${cls}" data-act="${act}"${attrs}${disabled ? ' disabled' : ''}>${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`);
 }

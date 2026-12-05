@@ -64,6 +64,8 @@ const SFX = {
   door: () => { noise(0.35, { vol: 0.05, hp: 900 }); },
   coin: () => tone(2200, 0.05, { type: 'square', vol: 0.06 }),
   stamp: () => { noise(0.1, { vol: 0.3, hp: 300 }); tone(90, 0.18, { vol: 0.3, slide: -30 }); },
+  ticker: () => { tone(2400, 0.03, { type: 'square', vol: 0.05 }); tone(3000, 0.03, { type: 'square', vol: 0.04, at: 0.05 }); },
+  safe: () => { tone(70, 0.3, { vol: 0.35, slide: -20 }); noise(0.14, { vol: 0.2, hp: 200, at: 0.02 }); tone(1600, 0.04, { type: 'square', vol: 0.05, at: 0.28 }); },
 };
 export function play(name) { try { SFX[name]?.(); } catch { /* audio is optional */ } }
 on('sfx', play);

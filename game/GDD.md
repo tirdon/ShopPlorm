@@ -21,14 +21,17 @@ This document is the design. The table says what the build contains today.
 | Area | Status |
 |---|---|
 | v1 store game: POS, WMS, Purchasing, CMMS, ITSM, CRM, HR, Mail, review, Day 1 onboarding | Built and tested |
-| Bun + TypeScript toolchain (dev server, bundler, tests) | Built |
-| WebGPU rendering through three.js WebGPURenderer, with an automatic WebGL 2 fallback | Built. WebGPU drawing is untested here (no presentable GPU in the test machine); the WebGL 2 path is tested |
-| GPU compute engine (WGSL) with CPU fallback | In progress |
-| Accounting: ledger, AP and three-way match, cash-up, bank reconciliation, day close | In progress |
-| Finance: payment run, cash forecast, budget vs actual, price caps | In progress |
-| Purchase v2: supplier quotes from market prices, approval limits, invoices | In progress |
-| Markets: commodity indices, PlormEx stock exchange, personal portfolio, ESPP, insider-trading rule | In progress |
-| Day 2 back-office onboarding, v2 review categories, ticker board and cash-office safe in 3D | In progress |
+| Bun + TypeScript toolchain (dev server, bundler, `bun test`, type-check) | Built |
+| WebGPU rendering through three.js WebGPURenderer, with an automatic WebGL 2 fallback | Built. WebGPU drawing is untested (the test machine has no GPU that can present a canvas); the WebGL 2 path is tested |
+| GPU compute engine (three WGSL kernels) with CPU fallback | Built and tested: unit tests check the CPU engine; in the browser the kernels ran on a software WebGPU adapter and matched the CPU (`gpu-check.html`) |
+| Accounting: ledger, AP and three-way match, blind cash-up, bank reconciliation, day close | Built and tested |
+| Finance: payment run, cash forecast, budget vs actual, price caps | Built and tested |
+| Purchase v2: supplier quotes from market prices, approval limits, invoices | Built and tested |
+| Markets: commodity indices, PlormEx stock exchange, personal wallet, ESPP, value at risk, insider-trading rule | Built and tested |
+| Day 2 back-office onboarding, v2 review categories, ticker board and cash-office safe in 3D | Built and tested |
+| Sound for the ticker board, the safe and the close stamp | Built, not checked by ear |
+
+"Tested" means unit tests (`bun test`: 43 tests covering the ledger, matching, the cash-up, bank items, the close, the wallet and the compute engines) and scripted play-throughs of full shifts in a headless browser.
 
 ---
 
@@ -59,6 +62,8 @@ This document is the design. The table says what the build contains today.
 
 **Time.** One real second is one store minute at 1×. While a station screen or the handheld is open, time runs at **¼ speed**. The player can pause or run at 2×. During the 30-minute break the clock runs at 6×. Markets trade from 09:00 to 17:00 game time and tick once per game minute.
 
+**Closing.** The last shoppers come in at 16:40 and the doors lock at 17:00. At 17:20 Dana walks out anyone still inside (a register that went down can strand a queue): their baskets go back to the backroom and count as lost sales, so the cash-up and the close can always happen. If you have not clocked out by 17:45, Dana clocks you out.
+
 ---
 
 ## 3. The store (3D world)
@@ -70,8 +75,8 @@ A single low-poly building, about 32 × 24 m, viewed from a third-person orbit c
 | Sales floor | Gondola aisles (pantry, snacks, drinks, home care), produce, bakery, electronics, frozen aisle (freezers F-01, F-02), dairy cooler C-01, beer and wine (20+), weekly-deals bin. |
 | Checkout | Lane 1 (yours: register, conveyor CV-1, POS-1, printer PR-1, card reader CR-1), Lane 2 (Mia), customer service desk. |
 | Backroom | Three pallet racks, loading dock with the delivery truck, parts cabinet, IT supplies, mop and bucket, air handler HVAC-1, lighting panel LP-1. |
-| Office | Time clock, **back-office PC** (PC-1, the finance workstation), network rack (SW-1), **cash-office safe** (new), Dana. |
-| Break room | Table, lockers, staff coffee machine CM-1, **PlormEx ticker board** (new): an LED wall with the PLX-8 index, PLRM and the commodity tickers, scrolling live. |
+| Office | Time clock, **back-office PC** (PC-1, the finance workstation), network rack (SW-1), **cash-office safe** (new: its light blinks amber while a deposit bag is waiting), Dana. |
+| Break room | Table, lockers, staff coffee machine CM-1, **PlormEx ticker board** (new): an LED wall above the lockers with the PLX-8 index, the eight listed stocks and the five commodity indices, redrawn every game minute. Using it opens Markets. |
 
 **People.** Shoppers are procedurally generated (name, age, date of birth, ID expiry, basket, payment method, patience, mood). Mia staffs Lane 2. Dana and Omar work in the office.
 
@@ -107,7 +112,7 @@ As in v1: corrective and preventive work orders with lockout/tagout procedures a
 - Parts, IT supplies and vendor call-outs post to *Repairs and maintenance* or *IT and communications* against accounts payable.
 - Refunds at the service desk post to *Returns and allowances*; store credit creates a *Store credit liability*.
 - Payroll posts at clock-out: every staff member's hours × rate to *Wages* against *Accrued wages*.
-- A blue-screened back-office PC blocks posting in Ledger and Finance until IT fixes it (the handheld shows them read-only).
+- Posting in Ledger and Finance needs the back-office PC **and** the office network. A blue-screened PC or a network outage blocks posting until IT fixes it; the screen says which. The handheld shows both apps read-only.
 - New training courses: *Three-way match*, *Spotting payment fraud*, *Insider trading and you*.
 - New mail kinds: supplier invoices, remittance advice, bank notices, market news, and **business email compromise**: a look-alike supplier domain asking to change bank details.
 
@@ -171,7 +176,7 @@ Every business event posts a balanced entry. The player never types debits and c
 | Payment run | Accounts payable | Bank, supplier discounts taken |
 | Late payment | Late payment fees | Accounts payable |
 | Card settlement (12:00 and 16:00) | Bank (net), card fees (1.8%) | Card receipts clearing |
-| Cash-up | Cash in safe (counted), cash over and short (±) | Till cash |
+| Cash-up | Cash in safe (the count less the $150 float), cash over and short (±) | Till cash (expected cash less the float) |
 | Yesterday's deposit clears (about 10:00) | Bank | Deposits in transit |
 | Refund at the desk | Returns and allowances | Till cash, or store credit liability |
 | Resaleable return | Inventory | Cost of goods sold |
@@ -203,7 +208,14 @@ Every invoice has one correct action; matching accuracy feeds the Accounting sco
 
 ### 5.4 Cash-up
 
-After 17:00, close Lane 1: the drawer counter shows each denomination; the player counts it, compares the count with the expected cash (float + cash sales − refunds), posts any over/short, and carries the deposit bag to the **safe** in the office. Wrong change given during the day shows up here as a real variance.
+After 17:00, once the last shopper has left (a sale after the count would put it out), use the Lane 1 register to open the **cash-up counter**. It is a **blind count**:
+
+1. The drawer is laid out as one pile per denomination, $20 notes down to 1¢ coins, in bundles of ten plus loose pieces. The expected total is hidden.
+2. The player types the number of pieces in each pile. The counter adds up the count as they go. **Post the count** unlocks when every pile has a number and the total covers the float.
+3. Posting reveals the expected cash (the $150 float + cash sales − refunds) and the difference. Anything over or short goes to *Cash over and short* (6400).
+4. The $150 float stays in the drawer for tomorrow. The rest goes into a **deposit bag**, which the player carries to the **safe** in the office (the guide and a tag point the way).
+
+Two kinds of difference are scored apart. A **miscount** (the player's count differs from what is really in the drawer) costs Accounting score. A **real difference** (wrong change given during the day) shows up correctly in 6400 and is already scored under Checkout. If the player clocks out without cashing up or closing, Omar does it for them, and each costs Accounting score.
 
 ### 5.5 Bank reconciliation
 
@@ -211,7 +223,7 @@ The bank statement fills during the day: yesterday's deposit, card settlements, 
 
 ### 5.6 Day close
 
-A checklist at the back-office PC: cash-up posted, AP inbox empty (or deliberately held), bank reconciled, suspense explained, accruals posted (payroll and utilities post automatically). **Close the day** produces the trial balance, the P&L and the balance sheet, and closes revenue and expense into retained earnings. A day can be closed with open items, but each one costs score.
+A checklist at the back-office PC: cash-up posted and the bag in the safe, AP inbox empty (or deliberately held), bank reconciled, suspense explained, accruals posted (payroll and utilities post automatically). **Close the day** produces the trial balance, the P&L and the balance sheet, and closes revenue and expense into retained earnings. A day can be closed with open items, but each one costs score.
 
 ### 5.7 Reports (PlormOS → Ledger)
 
@@ -225,15 +237,17 @@ Journal (filter by source), trial balance, P&L with the gross margin, balance sh
 
 Raising a PO now starts with a **request for quotes**: each supplier quotes a unit cost, lead time and terms. Costs follow the commodity markets (section 7.1).
 
-| Supplier | Cost factor (× retail price) | Market pass-through | Delivery | Fill rate | Terms |
+| Supplier | Cost factor (× retail price) | Market pass-through | Delivery | Short lines | Terms |
 |---|---|---|---|---|---|
-| Plorm Distribution (contract) | 0.55 | 50%, fixed at 09:00 for the day | Scheduled trucks 10:30 and 14:30, cutoff 30 min | 97% | 2/10 net 30 |
-| Harbor Wholesale (spot) | 0.47 | 100%, live | Van in about 90 min, plus a freight surcharge | 85% | Net 7 |
-| QuickShip Express | 0.85 | 30% | Courier in about 60 min, plus freight | 99% | Paid by card on order |
+| Plorm Distribution (contract) | 0.55 | 50%, fixed at 09:00 for the day | Scheduled trucks 10:30 and 14:30, cutoff 30 min | 22% | 2/10 net 30 |
+| Harbor Wholesale (spot) | 0.47 | 100%, live | Van in about 90 min; $12 freight that follows the power price | 40% | Net 7 |
+| QuickShip Express | 0.85 | 30%, live | Courier in about 60 min | 3% | Paid by card on order |
 
-`unit cost = retail price × cost factor × (1 + pass-through × product weight × (index / baseline − 1))`
+*Short lines* is the chance that each line of a delivery arrives a case or two short. That is what makes the blind count at the dock matter.
 
-The quote screen shows a **supplier scorecard** (on-time %, fill rate, price trend) and the forecast-based **suggested quantity**.
+`unit cost = retail price × cost factor × (1 + pass-through × Σ product weight × (index / baseline − 1))`
+
+The Purchasing screen puts the three quotes side by side: unit cost, freight, arrival time, total, terms and short-line rate, with the cheapest quote that can still be delivered today marked **Best price**. The player picks a quote, then raises the PO; the screen says first whether it needs Dana's approval or is blocked (no network, over budget, credit hold, no more trucks). Below them are the demand forecast to closing with a **suggested quantity** (Inventory has an *Order N* button that opens Purchasing with it filled in) and a **supplier scorecard** for the day: POs, spend and short lines.
 
 ### 6.2 Approval limits (delegation of authority)
 
@@ -287,15 +301,17 @@ The **PLX-8** index is the equal-weighted average. Prices come from an agent-bas
 
 ### 7.3 Your wallet, ESPP and the rules
 
+- **Savings.** A new career starts with **$300** in the wallet.
 - **Net pay** (gross − 15% withholding − ESPP) lands in your wallet at each review.
-- **ESPP:** enrol in People; 10% of gross pay buys PLRM at a 15% discount to the closing price.
-- **Trading:** market orders during market hours at the quoted price ± a 0.1% spread, $1 commission, long only.
-- **Insider trading is a firing offence.** From Day 3, Dana sometimes mails confidential news (an acquisition, a results surprise) with an announcement time. Trading the affected stock before the announcement is a **compliance violation**: the trade is reversed, a fine is taken from your wallet, and the Compliance score drops hard.
-- Net worth (wallet + holdings) is tracked across the career.
+- **ESPP:** enrol in **Markets → My wallet** (the ticker board in the break room opens it); 10% of gross pay buys PLRM at a 15% discount to the closing price, in fractional shares.
+- **Trading:** market orders during market hours. You buy at the ask and sell at the bid (0.1% either side of the price), with a $1 commission per trade. Long only: no short selling, no buying on credit.
+- **Insider trading is a firing offence.** From Day 3, Dana sometimes mails confidential news (an acquisition, a lost contract) with an announcement time. Trading an affected stock between that mail and the announcement is a **compliance violation**: Compliance reverses the trade at once, fines you 10% of its value (at least $100, at most what is in your wallet), Dana mails you, and the Compliance score drops hard.
+- **Risk:** Markets → My wallet runs a one-day value at risk (95%) on your holdings by Monte Carlo (section 9).
+- Net worth (wallet + holdings) is tracked across the career and charted in My wallet.
 
 ### 7.4 Price protection (Finance)
 
-Finance can buy a **price cap** on an index for 1 to 5 days: if the index ends above the cap, the supplier-cost increase on that product group is paid back. The premium is priced live by Monte Carlo on the GPU (16,384 paths on WebGPU). Policy: cap at most the next five days' expected purchases of the group. Buying beyond the exposure is speculation and breaks policy.
+Finance can buy a **price cap** on an index for 1 to 5 days: if the index ends above the cap, the supplier-cost increase on that product group is paid back. The seller, PlormRisk, prices it live by Monte Carlo on the GPU (16,384 paths on WebGPU): the premium is the expected payout plus a 15% margin and a 50-cent fee. Policy: the amount covered may not exceed the store's expected contract purchases of that group over the cap's term, and the screen fills in that amount by default. Covering more is speculation: Omar flags it and it costs Finance score.
 
 ---
 
@@ -305,7 +321,7 @@ Finance can buy a **price cap** on an index for 1 to 5 days: if the index ends a
 - **Cash forecast.** Seven days of projected bank balance: expected card settlements (from the demand forecast), scheduled payments, payroll on Fridays and rent on the 1st.
 - **Budget vs actual.** Purchasing, maintenance, IT, wages and utilities against the day's budget.
 - **Price protection.** Section 7.4.
-- **Risk.** Value at risk (95%, one day) of your wallet's holdings, by Monte Carlo.
+- **Risk.** Value at risk (95%, one day) of your own holdings, by Monte Carlo, in Markets → My wallet (section 7.3).
 
 ---
 
@@ -315,7 +331,7 @@ Three WGSL kernels run on the GPU when WebGPU is available, with identical algor
 
 | Kernel | Work per run | WebGPU | CPU fallback | Used by |
 |---|---|---|---|---|
-| `market_step` | agents × 13 instruments, one game minute | 65,536 agents | 4,096 agents | Commodity indices, PlormEx prices |
+| `market_step` | agents × 13 instruments, one game minute | 65,536 agents (4,096 on a software GPU) | 4,096 agents | Commodity indices, PlormEx prices |
 | `mc_paths` | scenario paths of the indices over 1 to 5 days | 16,384 paths | 1,024 paths | Price-cap premiums, wallet VaR |
 | `demand_mc` | scenarios × 32 SKUs, Poisson demand per 15-minute block to closing | 8,192 scenarios | 512 scenarios | Forecasts, suggested PO quantities, cash forecast |
 
@@ -324,6 +340,10 @@ Three WGSL kernels run on the GPU when WebGPU is available, with identical algor
 **Determinism.** Every random number comes from a counter-based hash (PCG) of the seed, the tick, the agent and the instrument, identical in WGSL and TypeScript, so a run is reproducible and the two engines agree statistically (tests check the moments).
 
 **Scheduling.** Kernels are asynchronous. If a market step is still running when the next game minute arrives, the minutes are batched into the next step (noise scaled by √minutes). Readbacks are small: per-workgroup partials (256 × 16 floats) for the market, scenario outcomes for Monte Carlo.
+
+**Start-up check.** Before the game uses a GPU engine it compares 1,024 PCG hashes against the CPU; any mismatch falls back to the CPU engine. `gpu-check.html` (served by `bun run dev` at `/gpu-check`) runs all three kernels against the CPU with the same inputs and reports the gaps and timings. On a software adapter (SwiftShader) every check passes: market log prices agree within 1.5 × 10⁻⁶, Monte Carlo payouts within 4 × 10⁻⁵, mean demand within 0.003%.
+
+**Markets → Compute** shows which engine is running, the size of each run, its last time in milliseconds, and the market's current strategy mix.
 
 ---
 
@@ -343,9 +363,9 @@ Each day is planned up front from a seed: shopper arrivals as a Poisson process 
 | Phishing mails | 0 / 1 / 2 | 0 | 1 | 2 (Day 5+) |
 | PMs due | 2, or 3 from Day 4 | 2 | 2 | 3 |
 | Invoice exceptions (v2) | min(4, d − 1) | 0 | 2 | 4 |
-| Market news (v2) | 1 + ⌊d/3⌋, max 3 | 1 | 2 | 3 |
+| Market news (v2) | 1 + ⌊d/3⌋, max 3, plus PlormMart's trading update at 16:30 | 1 | 2 | 3 |
 | Fraud attempts (v2) | from Day 3, 40% of days | 0 | maybe | maybe |
-| Confidential mail (v2) | from Day 3, 30% of days | 0 | maybe | maybe |
+| Confidential mail (v2) | from Day 3, 30% of days (50% in a quick shift) | 0 | maybe | maybe |
 
 ---
 
@@ -366,7 +386,7 @@ Each day is planned up front from a seed: shopper arrivals as a Poisson process 
 | 7 | 13:30 | Payment run: take the early-payment discounts, keep the buffer. | Finance |
 | 8 | 14:20 | A supplier invoice does not match. Choose the right action. | Accounting |
 | 9 | 15:00 | Visit the ticker board in the break room and enrol in the ESPP. | Markets |
-| 10 | 17:00 | Cash up Lane 1 and take the bag to the safe. | Accounting |
+| 10 | 17:00 | When the last shopper has gone, cash up Lane 1 (blind count) and take the deposit bag to the safe. | Accounting |
 | 11 | 17:05 | Close the day at the back-office PC. | Accounting |
 | 12 | 17:10 | Clock out. | HR |
 
@@ -404,19 +424,21 @@ Grades: **S** ≥ 93, **A** ≥ 85, **B** ≥ 72, **C** ≥ 58, otherwise **D**.
 | Assistant Manager | 3,500 | $22.00/h | $2,500 | Pro toolkit: repair steps 30% faster. |
 | Store Manager | 5,000 | $26.00/h | $5,000 | Leo restocks the emptiest shelf every hour. |
 
-Saved in local storage: day, XP, history (score, grade, pay, sales, net result), certificates, known errors, settings, wallet and holdings, ESPP enrolment, and the market state (prices, fair values, baselines) so markets continue between days. **Quick shift** uses Day 3 difficulty, a copy of the market and no wallet changes.
+Saved in local storage: day, XP, history (score, grade, pay, sales, net result), certificates, known errors, settings, wallet and holdings, ESPP enrolment, and the market state (prices, fair values, baselines) so markets continue between days. **Quick shift** uses Day 3 difficulty, a $600 approval limit, a copy of the market and no wallet changes.
 
 ---
 
 ## 14. Interface
 
-**HUD.** Clock price tag with pause / play / 2×, guide card, Sales / CSAT / Energy chips, PlormOS button, toasts. **v2:** a PLX-8 chip in the clock tag while markets are open.
+**HUD.** Clock price tag with pause / play / 2×, guide card, Sales / CSAT / Energy chips, PlormOS button, toasts. **v2:** a PLX-8 chip beside the others while markets are open, with the index and its change on the day (▲ / ▼ and a sign, not colour alone).
 
-**PlormOS** (handheld, or the office PC) has twelve apps: Home, Mail, Inventory, Purchasing, Maintenance, IT service, Customers, People, Performance, and (v2) **Ledger** (AP inbox with the three-way match, journal, trial balance, P&L, balance sheet), **Finance** (bank reconciliation, payment run, cash forecast, budget, price protection) and **Markets** (commodities, PlormEx, my wallet, compute status). Posting in Ledger and Finance needs the office PC; the handheld shows them read-only.
+**PlormOS** (handheld, or the office PC) has twelve apps: Home, Mail, Inventory, Purchasing, Maintenance, IT service, Customers, People, Performance, and (v2) **Ledger** (AP inbox with the three-way match, journal, trial balance, P&L, balance sheet, close), **Finance** (bank reconciliation, payment run, cash forecast, budget, price protection) and **Markets** (commodities, PlormEx, my wallet, compute). Posting in Ledger and Finance needs the office PC and the office network; the handheld shows them read-only with a button that locates the PC.
 
-**Station screens:** v1 screens plus the cash-up counter and the safe.
+**Inventory (v2)** filters by *low*, *out* and *sell-out risk*, and shows per item: shelf, backroom (with cases due), units to closing (middle case to busy day) and the chance of selling out, with *Order N* for the suggested cases.
 
-**Charts** (price lines, cash forecast, P&L bars) are drawn at real pixel size and labelled with their values; colour is never the only signal (arrows and signs for up and down).
+**Station screens:** v1 screens plus the cash-up counter. The safe is a single press: it locks the deposit bag away.
+
+**Charts** (price lines, net worth, the cash forecast, costs by account) are drawn at real pixel size in one accent colour on a light grid, with a hover crosshair and tooltip. Line charts label their latest value and the cash forecast its lowest day; only the short ranked list of costs carries a value on every bar, where it reads like a table. Each chart has a table view with the same numbers. Colour is never the only signal: arrows and signs show up and down, and cash-forecast days below the $2,000 buffer are red **and** marked *Below*.
 
 **Controls** (unchanged): WASD / arrows or click to walk, E or Space to use, Tab for PlormOS, Q / R / right-drag / wheel for the camera, P and F for time, Esc to close. Touch: joystick, Use, PlormOS button, drag and pinch.
 
@@ -438,7 +460,7 @@ Saved in local storage: day, XP, history (score, grade, pay, sales, net result),
 
 ### 16.1 Toolchain
 
-- **Bun** runs everything: `bun install`, `bun run dev` (HTML dev server that bundles JS, TS and CSS with hot reload), `bun run build` (one offline bundle in `dist/`), `bun run build:hosted` (three.js loaded from jsDelivr through an import map, for small hosted copies), `bun test`, `bun run typecheck` (TypeScript 7).
+- **Bun** runs everything: `bun install`, `bun run dev` (HTML dev server that bundles JS, TS and CSS with hot reload; the GPU check is at `/gpu-check`), `bun run build` (one offline bundle in `dist/`), `bun run build:hosted` (three.js loaded from jsDelivr through an import map, for small hosted copies), `bun run preview` (serves `dist/`), `bun test`, `bun run typecheck` (TypeScript 7).
 - **TypeScript** for all v2 code (`src/gpu`, `src/fin`, `src/markets`, new UI apps) with `strict`; v1 modules stay JavaScript (`allowJs`) and are migrated as they are touched.
 - **three.js r187** from npm, imported from `three/webgpu`.
 
@@ -456,21 +478,23 @@ Saved in local storage: day, XP, history (score, grade, pay, sales, net result),
 game/
   package.json, tsconfig.json, bun.lock
   index.html               shell, loading screen, fonts
+  gpu-check.html           runs the WGSL kernels against the CPU engine and reports the gaps
   css/game.css             all UI styles
   scripts/                 dev.ts, build.ts, serve.ts
   src/main.js              boot, shift lifecycle, frame loop
-  src/core/                state, event bus, audio, seeded RNG, helpers
+  src/core/                state, event bus, audio, seeded RNG, helpers; game.ts types the shared state for TS code
   src/data/                catalog, store layout
-  src/systems/             v1 systems: pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
-  src/gpu/                 WebGPU device, WGSL kernels, GPU and CPU engines, shared PCG hash
-  src/fin/                 money, chart of accounts, ledger, AP and matching, bank, treasury, close
-  src/markets/             instruments, market model, news, wallet and compliance, price caps
-  src/world/               scene and renderer, store, models, nav, player, customers, staff, tags, ticker board
-  src/ui/                  HUD, PlormOS and its apps, station screens, interactions, input, title, review
-  tests/                   bun test: ledger balance, matching rules, PCG parity, engine moments, forecasts
+  src/systems/             store systems: pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
+  src/gpu/                 WebGPU device, WGSL kernels, GPU and CPU engines, shared PCG hash, self-test, check page
+  src/fin/                 money, chart of accounts, ledger, AP and matching, bank, purchase quotes, demand forecast, treasury, close
+  src/markets/             instruments, market model, news, wallet and compliance
+  src/world/               scene and renderer, store (with the safe and the ticker board), models, nav, player, customers, staff, tags
+  src/ui/                  HUD, PlormOS, station screens, cash-up counter, charts (viz.ts), interactions, input, title, review
+  src/ui/apps/             Ledger, Finance and Markets apps for PlormOS
+  tests/                   bun test: catalog, ledger and close, matching, cash-up, bank, wallet rules, PCG and engine statistics
 ```
 
-**Debug hook:** `?debug` exposes `window.ShopPlorm` (state, `gpu`, `startShift`, `endShift`, `useAt(key)`).
+**Debug hook:** `?debug` exposes `window.ShopPlorm` (state `G`, `R` and `CAREER`, the `gpu` and `compute` engines, `wallet`, `startShift`, `endShift`, `emit(event, data)` and `useAt(key)` to use a station without walking to it).
 
 ---
 

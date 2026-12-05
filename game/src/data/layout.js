@@ -70,11 +70,13 @@ export const FIX = [
   { id: 'SW-1', type: 'netrack', x: 8.3, z: -11.45, w: 0.9, d: 0.9 },
   { id: 'ITS', type: 'itshelf', x: 8.6, z: -6.3, w: 0.6, d: 1.4 },
   { id: 'COPIER', type: 'copier', x: 2.75, z: -11.35, w: 1.0, d: 0.8 },
+  { id: 'SAFE', type: 'safe', x: 7.2, z: -11.55, w: 0.7, d: 0.6 },
   // break room
   { id: 'TABLE', type: 'table', x: 12.5, z: -8.4, w: 1.8, d: 1.1 },
   { id: 'CM-1', type: 'coffee', x: 15.55, z: -10.4, w: 0.7, d: 1.8 },
   { id: 'LOCK', type: 'lockers', x: 11.6, z: -11.65, w: 3.6, d: 0.55 },
   { id: 'FRIDGE', type: 'fridge', x: 15.5, z: -6.0, w: 0.8, d: 0.8 },
+  { id: 'TICKER', type: 'ticker', x: 11.6, z: -11.9, w: 2.6, d: 0.08 },   // wall-mounted above the lockers
 ];
 export const FX = Object.fromEntries(FIX.map(f => [f.id, f]));
 
@@ -131,6 +133,8 @@ export const USE = {
   itshelf: [7.85, -6.3],
   mop: [-14.5, -5.9],
   breakTable: [12.5, -7.35],
+  safe: [7.2, -10.6],
+  ticker: [11.6, -10.55],
   lane1: [LANES[1].sx, LANES[1].payZ],
   lane2eq: [6.0, 9.0],
   desk: DESK.staff,
@@ -150,7 +154,7 @@ export const SPOT = {
   'CR-1': [1.2, 1.2, 7.5], 'CR-2': [5.7, 1.2, 7.5], 'SW-1': [8.3, 2.2, -11.45], 'AP-1': [9.5, 3.1, 2.5], 'PC-1': [5.5, 1.4, -11.0],
   timeclock: [2.2, 1.9, -6.3], dock: [-15.6, 2.4, -8.1], parts: [1.5, 2.2, -6.3], itshelf: [8.6, 1.9, -6.3],
   desk: [12.8, 1.6, 9.2], lane1: [1.5, 1.8, 7.4], lane2: [6, 1.8, 7.4], mop: [-15.3, 1.4, -5.75], breakTable: [12.5, 1.3, -8.4],
-  rack: [-7.75, 2.9, -11.3], pc: [5.5, 1.4, -11.0],
+  rack: [-7.75, 2.9, -11.3], pc: [5.5, 1.4, -11.0], safe: [7.2, 1.3, -11.55], ticker: [11.6, 3.05, -11.9],
 };
 export const PLAYER_START = [3.8, -7.2];
 export const MANAGER_SPOT = [7.1, -8.6];

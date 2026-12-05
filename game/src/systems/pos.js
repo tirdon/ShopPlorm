@@ -7,6 +7,7 @@ import { round2, yearsBetween, gameDate } from '../core/util.js';
 import { ciEffect, anyEffect } from './itsm.js';
 import { assetDown } from './cmms.js';
 import { adjustMood, finishCustomer } from './shopper.js';
+import { postSale } from '../fin/close.ts';
 
 export const DENOMS = [20, 10, 5, 1, 0.25, 0.1, 0.05, 0.01];
 export const custById = id => R.customers.find(c => c.id === id);
@@ -156,7 +157,8 @@ function autoComplete(L, c) {
   }
   if (ciEffect(`PR-${L.id}`)) { adjustMood(c, -5); G.kpi.noReceipt++; }
   recordSale(L.id, total, items.length);
-  if (pay === 'cash') G.drawer.cash += total;
+  if (pay === 'cash') G.drawer.cash = round2(G.drawer.cash + total);
+  postSale({ lane: L.id, items, sub: round2(items.reduce((s, sku) => s + P[sku].price, 0)), disc: 0, total, pay });
   leaveLane(c);
   finishCustomer(c, 'served');
 }
@@ -342,7 +344,7 @@ export function finishTxn(empty = false) {
     const due = changeDue(t), given = changeSum(t);
     result.variance = round2(given - due);
     G.kpi.drawerVariance += Math.abs(result.variance);
-    G.drawer.cash += t.cashGiven - given;
+    G.drawer.cash = round2(G.drawer.cash + t.cashGiven - given);
     if (result.variance < -0.001) adjustMood(c, -12, 'Short-changed me!');
   }
   if (t.coupon?.loss) G.kpi.drawerVariance += t.coupon.amount;
@@ -354,6 +356,8 @@ export function finishTxn(empty = false) {
   const dur = G.t - t.startedAt;
   if (dur < 9) adjustMood(c, 6, 'Fast, friendly checkout!');
   recordSale(1, total, t.lines.length);
+  const tt = totals(t);
+  postSale({ lane: 1, items: t.lines.map(l => l.of), sub: tt.sub, disc: tt.disc, total: tt.total, pay: t.stage === 'cash' ? 'cash' : 'card' });
   leaveLane(c);
   finishCustomer(c, 'served');
   sfx('cash');
