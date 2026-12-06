@@ -22,6 +22,7 @@ This document is the design. The table says what the build contains today.
 |---|---|
 | v1 store game: POS, WMS, Purchasing, CMMS, ITSM, CRM, HR, Mail, review, Day 1 onboarding | Built and tested |
 | Bun + TypeScript toolchain (dev server, bundler, `bun test`, type-check) | Built |
+| Whole codebase in strict TypeScript (the v1 modules converted from JavaScript, behaviour unchanged) | Built: `bun run typecheck` passes, and the unit tests and full-shift play-throughs pass |
 | WebGPU rendering through three.js WebGPURenderer, with an automatic WebGL 2 fallback | Built. WebGPU drawing is untested (the test machine has no GPU that can present a canvas); the WebGL 2 path is tested |
 | GPU compute engine (three WGSL kernels) with CPU fallback | Built and tested: unit tests check the CPU engine; in the browser the kernels ran on a software WebGPU adapter and matched the CPU (`gpu-check.html`) |
 | Accounting: ledger, AP and three-way match, blind cash-up, bank reconciliation, day close | Built and tested |
@@ -460,8 +461,8 @@ Saved in local storage: day, XP, history (score, grade, pay, sales, net result),
 
 ### 16.1 Toolchain
 
-- **Bun** runs everything: `bun install`, `bun run dev` (HTML dev server that bundles JS, TS and CSS with hot reload; the GPU check is at `/gpu-check`), `bun run build` (one offline bundle in `dist/`), `bun run build:hosted` (three.js loaded from jsDelivr through an import map, for small hosted copies), `bun run preview` (serves `dist/`), `bun test`, `bun run typecheck` (TypeScript 7).
-- **TypeScript** for all v2 code (`src/gpu`, `src/fin`, `src/markets`, new UI apps) with `strict`; v1 modules stay JavaScript (`allowJs`) and are migrated as they are touched.
+- **Bun** runs everything: `bun install`, `bun run dev` (HTML dev server that bundles TypeScript and CSS with hot reload; the GPU check is at `/gpu-check`), `bun run build` (one offline bundle in `dist/`), `bun run build:hosted` (three.js loaded from jsDelivr through an import map, for small hosted copies), `bun run preview` (serves `dist/`), `bun test`, `bun run typecheck` (TypeScript 7).
+- **TypeScript** everywhere (`src/`, `scripts/`, `tests/`) with `strict`, `noUnusedLocals` and `noUnusedParameters`. The shared state is typed in `core/state.ts` from the types each system exports for its own part of it, and the event bus types every event's data.
 - **three.js r187** from npm, imported from `three/webgpu`.
 
 ### 16.2 Rendering
@@ -481,8 +482,8 @@ game/
   gpu-check.html           runs the WGSL kernels against the CPU engine and reports the gaps
   css/game.css             all UI styles
   scripts/                 dev.ts, build.ts, serve.ts
-  src/main.js              boot, shift lifecycle, frame loop
-  src/core/                state, event bus, audio, seeded RNG, helpers; game.ts types the shared state for TS code
+  src/main.ts              boot, shift lifecycle, frame loop
+  src/core/                state (and its types), event bus (typed events), audio, seeded RNG, helpers
   src/data/                catalog, store layout
   src/systems/             store systems: pos, inventory, procurement, cmms, itsm, crm, hr, mail, shopper, director, guide, review
   src/gpu/                 WebGPU device, WGSL kernels, GPU and CPU engines, shared PCG hash, self-test, check page

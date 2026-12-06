@@ -1,17 +1,17 @@
 // PlormOS → Ledger: the AP inbox with the three-way match, the journal, trial balance, P&L, balance sheet and the
 // day close (GDD sections 5.3 to 5.7). Posting needs the back-office PC; the handheld is read-only.
-import { G, CFG } from '../../core/game.ts';
-import { P } from '../../data/catalog.js';
-import { html, raw, fmtTime } from '../../core/util.js';
-import { toast } from '../../core/bus.js';
-import { icon } from '../icons.js';
-import { registerApp, ui, OS } from '../os.js';
+import { G, CFG } from '../../core/state.ts';
+import { P } from '../../data/catalog.ts';
+import { html, raw, fmtTime } from '../../core/util.ts';
+import { toast } from '../../core/bus.ts';
+import { icon } from '../icons.ts';
+import { registerApp, ui, OS } from '../os.ts';
 import { inbox, decide, ACTION_LABEL, supplierName, type ApAction, type Invoice } from '../../fin/ap.ts';
 import { SUPPLIERS } from '../../fin/purchase.ts';
 import { trialBalance, profitAndLoss, balanceSheet, balance, type Source } from '../../fin/ledger.ts';
 import { ACCOUNTS, ACCT } from '../../fin/coa.ts';
 import { closeChecklist, closeDay, storeEmpty } from '../../fin/close.ts';
-import { workedHours, wage } from '../../systems/hr.js';
+import { workedHours, wage } from '../../systems/hr.ts';
 import { fmt, fmtAcct } from '../../fin/money.ts';
 import { hbars, tableView } from '../viz.ts';
 

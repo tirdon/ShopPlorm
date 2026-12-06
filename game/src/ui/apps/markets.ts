@@ -1,12 +1,12 @@
 // PlormOS → Markets: commodity indices, PlormEx (with trading), your wallet and the ESPP, and the compute engine that
 // runs the agent-based market (GDD sections 7 and 9). Trading is personal, so it works from the handheld.
-import { G } from '../../core/game.ts';
-import { P } from '../../data/catalog.js';
-import { html, raw, fmtTime } from '../../core/util.js';
-import { toast } from '../../core/bus.js';
-import { icon } from '../icons.js';
-import { registerApp, ui, OS } from '../os.js';
-import { gpu } from '../../world/scene.js';
+import { G } from '../../core/state.ts';
+import { P } from '../../data/catalog.ts';
+import { html, raw, fmtTime } from '../../core/util.ts';
+import { toast } from '../../core/bus.ts';
+import { icon } from '../icons.ts';
+import { registerApp, ui, OS } from '../os.ts';
+import { gpu } from '../../world/scene.ts';
 import { INSTRUMENTS, COMMODITIES, STOCKS, IDX, EXPOSURE, fmtPrice, type Instrument } from '../../markets/instruments.ts';
 import { changeToday, plx, isOpen, avgPrice } from '../../markets/market.ts';
 import { wallet, trade, setEspp, quote, holdingsValue, netWorth, unrealised, COMMISSION, ESPP_RATE, ESPP_DISCOUNT } from '../../markets/wallet.ts';

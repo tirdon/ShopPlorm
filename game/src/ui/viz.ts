@@ -1,7 +1,7 @@
 // Small SVG charts for PlormOS, drawn at real pixel size: price lines, sparklines, columns, ranked bars and meters.
 // One accent hue for the data, hairline grey grid, values labelled sparingly, a hover/focus tooltip on every chart,
 // and a table view beside each one so no value depends on hovering.
-import { esc } from '../core/util.js';
+import { esc } from '../core/util.ts';
 
 export const VIZ = {
   accent: '#257de0', wash: 'rgba(37,125,224,0.10)', track: '#cce3fd', deemph: '#9b9ea6',

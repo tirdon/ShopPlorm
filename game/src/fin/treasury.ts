@@ -1,7 +1,7 @@
 // Treasury: the payment run, the cash forecast, budgets, and price protection (GDD sections 7.4 and 8).
-import { G, CAREER } from '../core/game.ts';
-import { gameDate } from '../core/util.js';
-import { toast, changed } from '../core/bus.js';
+import { G, CAREER } from '../core/state.ts';
+import { gameDate } from '../core/util.ts';
+import { toast, changed } from '../core/bus.ts';
 import { post, balance } from './ledger.ts';
 import { payables, discountOf, supplierName, type Invoice } from './ap.ts';
 import { bankLater } from './bank.ts';

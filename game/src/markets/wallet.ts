@@ -1,6 +1,6 @@
 // The player's own money: net pay, PlormEx trades, the ESPP, and the insider-trading rule (GDD section 7.3).
-import { G, CAREER } from '../core/game.ts';
-import { toast, changed, sfx } from '../core/bus.js';
+import { G, CAREER } from '../core/state.ts';
+import { toast, changed, sfx } from '../core/bus.ts';
 import { INSTRUMENTS, IDX } from './instruments.ts';
 import { isOpen } from './market.ts';
 import { fmt, type Cents } from '../fin/money.ts';

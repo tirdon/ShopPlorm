@@ -1,10 +1,10 @@
 // PlormOS → Finance: bank reconciliation, the payment run, the cash forecast, budget against actual and price
 // protection (GDD sections 5.5, 7.4 and 8). Posting needs the back-office PC.
-import { G } from '../../core/game.ts';
-import { html, raw, fmtTime } from '../../core/util.js';
-import { toast } from '../../core/bus.js';
-import { icon } from '../icons.js';
-import { registerApp, ui, OS } from '../os.js';
+import { G } from '../../core/state.ts';
+import { html, raw, fmtTime } from '../../core/util.ts';
+import { toast } from '../../core/bus.ts';
+import { icon } from '../icons.ts';
+import { registerApp, ui, OS } from '../os.ts';
 import { reconcile, reconSummary, openLines, ACTION_TEXT, type BankAction } from '../../fin/bank.ts';
 import { supplierName } from '../../fin/ap.ts';
 import { balance } from '../../fin/ledger.ts';

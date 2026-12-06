@@ -1,9 +1,9 @@
 // Demand to closing time, per product, from the demand_mc kernel (GDD sections 4.2 and 9).
-import { G, CFG } from '../core/game.ts';
-import { PRODUCTS, P, TAX } from '../data/catalog.js';
-import { POP } from '../systems/shopper.js';
-import { rush, shoppersPerHour } from '../systems/director.js';
-import { onOrder } from '../systems/procurement.js';
+import { G, CFG } from '../core/state.ts';
+import { PRODUCTS, P, TAX } from '../data/catalog.ts';
+import { POP } from '../systems/shopper.ts';
+import { rush, shoppersPerHour } from '../systems/director.ts';
+import { onOrder } from '../systems/procurement.ts';
 import { demandForecast, compute } from '../gpu/engine.ts';
 import { DEMAND_BINS } from '../gpu/model.ts';
 import type { Cents } from './money.ts';

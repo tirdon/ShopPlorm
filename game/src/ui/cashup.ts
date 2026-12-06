@@ -1,12 +1,12 @@
 // Lane 1 cash-up after closing (GDD section 6.6): count each pile in the drawer blind, post the count (the float
 // stays, the rest goes in the deposit bag, any difference is cash over or short), then take the bag to the safe.
-import { G, CFG } from '../core/game.ts';
-import { html, raw } from '../core/util.js';
-import { emit, sfx } from '../core/bus.js';
-import { icon } from './icons.js';
-import { openModal, closeModal, refreshModal } from './dom.js';
-import { btn, note } from './kit.js';
-import { setLane1Open } from '../systems/pos.js';
+import { G, CFG } from '../core/state.ts';
+import { html, raw } from '../core/util.ts';
+import { emit, sfx } from '../core/bus.ts';
+import { icon } from './icons.ts';
+import { openModal, closeModal, refreshModal } from './dom.ts';
+import { btn, note } from './kit.ts';
+import { setLane1Open } from '../systems/pos.ts';
 import { postCashUp, drawerContents, storeEmpty, FLOAT, type CashUp } from '../fin/close.ts';
 import { fmt } from '../fin/money.ts';
 
