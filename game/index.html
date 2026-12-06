@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopPlorm Shift</title>
+<meta name="description" content="A 3D store-employee game: run the POS, stock, purchasing, maintenance (CMMS), IT service (ITSM), HR and customer systems through one shift.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* VOICE: a working shift; the interface is store equipment, never a web page.
+   IDEA: the price tag, the rugged handheld and the thermal till receipt.
+   PICTURE: the live 3D store fills the screen; tools dock at its edges.
+   COLOUR and TYPE: tomato, price-tag yellow and ink on shop-floor metal; Archivo with IBM Plex Mono for numbers.
+   LAYOUT: clock tag top left, scores top right, prompt bottom centre, handheld right (bottom sheet on phones). */
+html, body { margin: 0; height: 100%; background: #17171c; }
+#loading { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; gap: 14px; text-align: center; background: #17171c; color: #e9e6e0; font: 600 16px/1.4 "Archivo", system-ui, sans-serif; transition: opacity .45s ease; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading .ld-tag { justify-self: center; background: #ffd60a; color: #17171c; font: 900 34px/1 "Archivo", system-ui, sans-serif; padding: 10px 22px 10px 40px; clip-path: polygon(22px 0, 100% 0, 100% 100%, 22px 100%, 0 50%); }
+#loading.fatal p { max-width: 34ch; color: #ffb0a3; }
+</style>
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body class="title-mode">
+<canvas id="scene" aria-label="3D view of the PlormMart store"></canvas>
+<div id="pins" aria-label="Things that need you"></div>
+<div id="hud"></div>
+<div id="toasts" aria-live="polite"></div>
+<button type="button" id="prompt" hidden></button>
+<div id="carry" hidden></div>
+<div id="progress" hidden></div>
+<div id="touch" hidden></div>
+<aside id="os" hidden aria-label="PlormOS handheld"></aside>
+<div id="break" hidden></div>
+<section id="title" hidden aria-label="ShopPlorm title screen"></section>
+<section id="review" hidden aria-label="Shift review"></section>
+<div id="modal-root"></div>
+<div id="loading" role="status"><div class="ld-tag">ShopPlorm</div><p>Opening the store…</p></div>
+<noscript><p style="color:#fff;font:16px system-ui;padding:24px">ShopPlorm needs JavaScript to run.</p></noscript>
+<script>
+// If a game script cannot load (offline, a blocked CDN, or opened from file://), say so instead of waiting forever.
+addEventListener('error', e => {
+  const l = document.getElementById('loading');
+  if (!(e.target instanceof HTMLScriptElement) || !l) return;
+  l.classList.add('fatal');
+  l.querySelector('p').textContent = location.protocol === 'file:'
+    ? 'Browsers will not run this game from a file. Start it with bun run dev, or serve a build (see README.md).'
+    : 'The game could not load its scripts. Check your connection, then reload the page.';
+}, true);
+</script>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
